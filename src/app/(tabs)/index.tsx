@@ -5,9 +5,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { fromLocalDate } from '@/domain/dates';
 import { allowanceFor, coinBalance, enabledApps } from '@/domain/economy';
-import { questBoard, sideQuestWarning, todayProgress } from '@/domain/selectors';
+import { companionMood, questBoard, sideQuestWarning, todayProgress } from '@/domain/selectors';
 import { useStore, useToday } from '@/state/store';
-import { Coin, type Mood } from '@/ui/art';
+import { Coin } from '@/ui/art';
 import {
   Button,
   Card,
@@ -63,9 +63,8 @@ export default function Today() {
   const mainProgress = todayProgress(s, today, 'main', board);
   const sideProgress = todayProgress(s, today, 'side', sideBoard);
   const progress = tab === 'main' ? mainProgress : sideProgress;
-  const totalLogged = mainProgress.logged + sideProgress.logged;
-  const totalAvailable = mainProgress.total + sideProgress.total;
-  const mood = companionMood(totalLogged, totalAvailable, board.overdue.length + sideBoard.overdue.length > 0);
+  // Sprig follows whether you are on track across both quest types (addendum A7).
+  const mood = companionMood([mainProgress, sideProgress]);
   const remaining = due.slice(QUEST_PREVIEW_LIMIT);
   const showMore = expandedOn === today;
   const hasUpcoming = board.upcoming.length > 0;
@@ -226,12 +225,6 @@ export default function Today() {
       </Pressable>
     </Screen>
   );
-}
-
-function companionMood(logged: number, total: number, hasOverdue: boolean): Mood {
-  if (total === 0) return 'sleepy';
-  if (logged === 0) return hasOverdue ? 'concerned' : 'sleepy';
-  return logged >= total ? 'cheer' : 'happy';
 }
 
 /** Title and optional deadline context for the selected list. */

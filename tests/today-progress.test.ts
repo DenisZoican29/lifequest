@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { completeOccurrence, createTask, shiftDays, type TaskInput } from '../src/domain/commands';
 import { addPeriod } from '../src/domain/dates';
-import { todayProgress } from '../src/domain/selectors';
+import { companionMood, todayProgress } from '../src/domain/selectors';
 import type { RecurrenceRule, TaskType } from '../src/domain/types';
 import { world } from './helpers';
 
@@ -24,9 +24,9 @@ describe('today progress ring', () => {
     const a = quest(w, 'Eat breakfast', 'main', { recurrence: DAILY });
     const b = quest(w, 'Study 30 minutes');
     quest(w, 'Walk 30 minutes', 'main', { recurrence: DAILY });
-    expect(ring(w)).toEqual({ logged: 0, total: 3, left: 3 });
+    expect(ring(w)).toMatchObject({ logged: 0, total: 3, left: 3 });
     log(w, a);
-    expect(ring(w)).toEqual({ logged: 1, total: 3, left: 2 });
+    expect(ring(w)).toMatchObject({ logged: 1, total: 3, left: 2 });
     log(w, b);
     expect(ring(w).logged).toBe(2);
   });
@@ -36,10 +36,10 @@ describe('today progress ring', () => {
     const water = quest(w, 'Drink water', 'main', { recurrence: { frequency: 'day', interval: 1, anchorPolicy: 'calendar', timesPerPeriod: 3 } });
     quest(w, 'Read 20 minutes', 'main', { recurrence: DAILY });
     log(w, water);
-    expect(ring(w)).toEqual({ logged: 1, total: 2, left: 1 });
+    expect(ring(w)).toMatchObject({ logged: 1, total: 2, left: 1 });
     log(w, water);
     log(w, water); // target met: it leaves the list but stays counted
-    expect(ring(w)).toEqual({ logged: 1, total: 2, left: 1 });
+    expect(ring(w)).toMatchObject({ logged: 1, total: 2, left: 1 });
   });
 
   it('counts only the selected tab type, and ignores quests due later', () => {
@@ -48,8 +48,8 @@ describe('today progress ring', () => {
     const oven = quest(w, 'Clean the oven', 'side');
     quest(w, 'Renew passport', 'side', { dueAt: addPeriod(w.clock.today(), 'day', 10) });
     log(w, oven);
-    expect(ring(w, 'main')).toEqual({ logged: 0, total: 1, left: 1 });
-    expect(ring(w, 'side')).toEqual({ logged: 1, total: 1, left: 0 });
+    expect(ring(w, 'main')).toMatchObject({ logged: 0, total: 1, left: 1 });
+    expect(ring(w, 'side')).toMatchObject({ logged: 1, total: 1, left: 0 });
   });
 
   it('overdue quests count as available; a new day starts from zero', () => {
@@ -58,7 +58,7 @@ describe('today progress ring', () => {
     const daily = quest(w, 'Water plants', 'side', { recurrence: DAILY });
     log(w, daily);
     w.run((s, c) => shiftDays(s, c, 1));
-    expect(ring(w, 'side')).toEqual({ logged: 0, total: 2, left: 2 });
+    expect(ring(w, 'side')).toMatchObject({ logged: 0, total: 2, left: 2 });
   });
 
   it('a quest logged early today counts even though it was due later', () => {
@@ -66,6 +66,86 @@ describe('today progress ring', () => {
     const early = quest(w, 'Book a dentist', 'main', { dueAt: addPeriod(w.clock.today(), 'day', 5) });
     expect(ring(w).total).toBe(0);
     log(w, early);
-    expect(ring(w)).toEqual({ logged: 1, total: 1, left: 0 });
+    expect(ring(w)).toMatchObject({ logged: 1, total: 1, left: 0 });
+  });
+});
+
+// Addendum A7: the ring and Sprig follow whether you are on track, not how much of today is ticked.
+const WEEKLY_3: RecurrenceRule = { frequency: 'week', interval: 1, anchorPolicy: 'calendar', timesPerPeriod: 3 };
+const mood = (w: W) => companionMood([ring(w, 'main'), ring(w, 'side')]);
+const days = (w: W, n: number) => w.run((s, c) => shiftDays(s, c, n));
+
+describe('pace-aware Today (A7)', () => {
+  it('3 quests at 3 times a week, nothing done on Monday: nothing needed, Sprig is calm', () => {
+    const w = world();
+    for (const t of ['Gym', 'Read', 'Practise piano']) quest(w, t, 'main', { recurrence: WEEKLY_3 });
+    expect(ring(w)).toEqual({ logged: 0, total: 0, left: 0, optional: 3, slipped: false });
+    expect(mood(w)).toBe('happy');
+  });
+
+  it('a weekly quest becomes needed on the day skipping it would put it behind', () => {
+    const w = world(); // Monday: 3 to do, 7 days left
+    const gym = quest(w, 'Gym', 'main', { recurrence: WEEKLY_3 });
+    days(w, 4); // Friday: 3 left, 3 days left (Fri, Sat, Sun)
+    expect(ring(w)).toMatchObject({ total: 1, left: 1, optional: 0, slipped: false });
+    log(w, gym);
+    expect(ring(w)).toMatchObject({ logged: 1, total: 1, left: 0 });
+    expect(mood(w)).toBe('cheer');
+  });
+
+  it('a weekly quest that can no longer be met at one a day has slipped: concerned until you log', () => {
+    const w = world();
+    const gym = quest(w, 'Gym', 'main', { recurrence: WEEKLY_3 });
+    days(w, 5); // Saturday: 3 left, 2 days left
+    expect(ring(w)).toMatchObject({ total: 1, left: 1, slipped: true });
+    expect(mood(w)).toBe('concerned');
+    log(w, gym);
+    expect(mood(w)).toBe('cheer');
+  });
+
+  it('logging an optional quest counts as a bonus', () => {
+    const w = world();
+    const gym = quest(w, 'Gym', 'main', { recurrence: WEEKLY_3 });
+    quest(w, 'Read', 'main', { recurrence: WEEKLY_3 });
+    log(w, gym);
+    expect(ring(w)).toEqual({ logged: 1, total: 1, left: 0, optional: 1, slipped: false });
+    expect(mood(w)).toBe('cheer');
+  });
+
+  it('daily quests are needed today; not done yet is happy, not sad', () => {
+    const w = world();
+    const walk = quest(w, 'Walk', 'main', { recurrence: DAILY });
+    expect(ring(w)).toMatchObject({ total: 1, left: 1, slipped: false });
+    expect(mood(w)).toBe('happy');
+    log(w, walk);
+    expect(mood(w)).toBe('cheer');
+  });
+
+  it('a quest with no due date can wait', () => {
+    const w = world();
+    quest(w, 'Sort old photos', 'main', { noDueDate: true });
+    expect(ring(w)).toMatchObject({ total: 0, optional: 1 });
+    expect(mood(w)).toBe('happy');
+  });
+
+  it('an overdue side quest makes Sprig concerned on Today until something is logged', () => {
+    const w = world();
+    quest(w, 'Pay the bill', 'side');
+    const walk = quest(w, 'Walk', 'main', { recurrence: DAILY });
+    days(w, 1);
+    expect(ring(w, 'side')).toMatchObject({ slipped: true });
+    expect(mood(w)).toBe('concerned');
+    log(w, walk);
+    expect(mood(w)).toBe('happy'); // catching up: the bill is still open
+  });
+
+  it('a rest day, with nothing needed and nothing left, is sleepy', () => {
+    const w = world();
+    expect(mood(w)).toBe('sleepy');
+    const gym = quest(w, 'Gym', 'main', { recurrence: { ...WEEKLY_3, timesPerPeriod: 1 } });
+    log(w, gym);
+    days(w, 1); // target met for the week: nothing left to do
+    expect(ring(w)).toMatchObject({ total: 0, optional: 0 });
+    expect(mood(w)).toBe('sleepy');
   });
 });

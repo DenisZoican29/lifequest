@@ -61,7 +61,7 @@ export function TodayTrail({ title, date, onSettings, progress, mood, side, chil
       </View>
 
       <View style={styles.progressRow}>
-        {progress.total > 0 && (
+        {(progress.total > 0 || progress.optional > 0) && (
           <BlurView blurTarget={blurTarget} blurMethod={blurMethod} tint={dark ? 'dark' : 'light'} intensity={36}
             style={[styles.progressGlass, { borderColor: p.border }]}>
             <View style={[styles.progressContent, { backgroundColor: `${p.surface}ED` }]}>
@@ -130,20 +130,45 @@ function TrailPhoto({ width, height }: { width: number; height: number }) {
   );
 }
 
+/**
+ * The ring counts what is needed today plus anything logged (addendum A7). Quests that can wait,
+ * like "3 times a week" with days to spare, are shown as optional instead of as missing. Rose is
+ * kept for when something actually slipped; an untouched day on track stays neutral.
+ */
 function TrailProgress({ progress, side }: { progress: TodayProgress; side: boolean }) {
   const p = usePalette();
-  const { logged, total, left } = progress;
+  const { logged, total, left, optional, slipped } = progress;
   const noun = side ? 'side quest' : 'quest';
   const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-  const tone = logged === 0
-    ? { arc: p.roseInk, track: p.rose, ink: p.roseInk }
-    : left === 0 ? { arc: p.forestBright, track: p.track, ink: p.forest }
-      : { arc: p.gold, track: p.track, ink: p.goldInk };
+  const canWait = optional > 0 ? `${optional} optional` : undefined;
+
+  if (total === 0) {
+    // Nothing needed today, but there is something you could do: say so calmly.
+    return (
+      <>
+        <View accessible accessibilityRole="image" accessibilityLabel="On track"
+          style={[styles.ring, styles.onTrack, { backgroundColor: p.mint }]}>
+          <Ionicons name="checkmark" size={24} color={p.forest} aria-hidden />
+        </View>
+        <View style={styles.grow}>
+          <T kind="bodyStrong">On track · nothing needed today</T>
+          <T kind="meta">{plural(optional)} can wait for another day</T>
+        </View>
+      </>
+    );
+  }
+
+  const tone = left === 0
+    ? { arc: p.forestBright, track: p.track, ink: p.forest }
+    : logged > 0 ? { arc: p.gold, track: p.track, ink: p.goldInk }
+      : slipped ? { arc: p.roseInk, track: p.rose, ink: p.roseInk }
+        : { arc: p.forest, track: p.track, ink: p.ink };
+  const meta = [`${logged} of ${plural(total)} logged today`, canWait].filter(Boolean).join(' · ');
 
   return (
     <>
       <View accessible accessibilityRole="progressbar"
-        accessibilityLabel={`${logged} of ${plural(total)} logged today${left === 0 ? '' : `, ${left} left`}`}
+        accessibilityLabel={`${logged} of ${plural(total)} logged today${left === 0 ? '' : `, ${left} left`}${canWait ? `, ${canWait}` : ''}`}
         aria-valuemin={0} aria-valuemax={total} aria-valuenow={logged}
         style={[styles.ring, { backgroundColor: p.surface }]}>
         <ProgressRing ratio={logged / total} size={46} stroke={5} color={tone.arc} track={tone.track}>
@@ -153,14 +178,15 @@ function TrailProgress({ progress, side }: { progress: TodayProgress; side: bool
         </ProgressRing>
       </View>
       <View style={styles.grow}>
-        <T kind="bodyStrong">{left === 0 ? `All ${noun}s logged today` : `${plural(left)} left to log`}</T>
-        <T kind="meta">{logged} of {plural(total)} logged today</T>
+        <T kind="bodyStrong">{left === 0 ? `All ${noun}s for today logged` : `${plural(left)} left for today`}</T>
+        <T kind="meta">{meta}</T>
       </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  onTrack: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   trail: { marginHorizontal: -space.md, marginTop: -space.sm },
   hero: { minHeight: 160, paddingTop: 34, paddingHorizontal: space.lg, paddingBottom: 44 },
   heading: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },

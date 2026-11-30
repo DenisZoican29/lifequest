@@ -7,6 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 
 import { useIsDark } from './theme';
+import type { CompanionMood } from '@/domain/selectors';
 
 // ---------------------------------------------------------------- coin
 
@@ -21,7 +22,8 @@ export function Coin({ size = 18 }: { size?: number }) {
 
 // ---------------------------------------------------------------- companion
 
-export type Mood = 'happy' | 'cheer' | 'sleepy' | 'concerned';
+/** The companion moods; Today picks one with `companionMood` (addendum A7). */
+export type Mood = CompanionMood;
 
 const BODY = '#42926A';
 const LIMB = '#2F6B4F';

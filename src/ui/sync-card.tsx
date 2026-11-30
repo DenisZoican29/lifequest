@@ -2,8 +2,9 @@ import { formatDistanceToNow } from 'date-fns';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { completeSignIn, finishConnect, signOut, sync, useSync } from '@/state/sync';
-import type { Account } from '@/sync/auth';
+import { finishWithTokens, useSignInOutcome } from '@/state/sign-in';
+import { finishConnect, signOut, sync, useSync } from '@/state/sync';
+import type { Account, Tokens } from '@/sync/auth';
 import type { ConnectMode } from '@/sync/engine';
 import { SyncError } from '@/sync/remote';
 import { Button, Card, ConfirmDialog, Row, T } from '@/ui/components';
@@ -17,44 +18,43 @@ const who = (a?: Account) => a?.email ?? a?.name ?? 'your account';
 /** Sync across devices (addendum A6): sign in with an email code, or see the sync status. */
 export function SyncCard() {
   const status = useSync((s) => s.status);
+  const connected = useSignInOutcome((o) => o.connected);
+  // A finished sign-in (also one that finished after the web page came back) says so once.
+  useEffect(() => {
+    if (!connected) return;
+    toast(`Syncing as ${who(connected)}`);
+    useSignInOutcome.setState({ connected: undefined });
+  }, [connected]);
   return status === 'off' ? <SignInCard /> : <SyncStatus />;
+}
+
+/** Runs a sign-in from a tap. On the web the page leaves for the sign-in service here. */
+async function runSignIn(signIn: () => Promise<Tokens | null>) {
+  useSignInOutcome.setState({ error: undefined });
+  try {
+    const tokens = await signIn();
+    if (tokens) await finishWithTokens(tokens);
+  } catch (e) {
+    useSignInOutcome.setState({ error: message(e) });
+  }
 }
 
 function SignInCard() {
   const p = usePalette();
   const existing = useSignIn('sign-in');
   const create = useSignIn('create');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const [choose, setChoose] = useState<Account>();
-
-  const start = async (page: typeof existing) => {
-    setError(undefined);
-    try {
-      const tokens = await page.signIn();
-      if (!tokens) return;
-      setBusy(true);
-      const result = await completeSignIn(tokens);
-      if (result.kind === 'choose') return setChoose(result.account);
-      toast(`Syncing as ${who(result.account)}`);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, error, choose } = useSignInOutcome();
 
   const connect = async (mode: ConnectMode) => {
     const account = choose!;
-    setChoose(undefined);
-    setBusy(true);
+    useSignInOutcome.setState({ choose: undefined, busy: true });
     try {
       await finishConnect(account, mode);
-      toast(`Syncing as ${who(account)}`);
+      useSignInOutcome.setState({ connected: account });
     } catch (e) {
-      setError(message(e));
+      useSignInOutcome.setState({ error: message(e) });
     } finally {
-      setBusy(false);
+      useSignInOutcome.setState({ busy: false });
     }
   };
 
@@ -69,7 +69,7 @@ function SignInCard() {
           icon="mail-outline"
           compact
           disabled={busy || !existing.ready}
-          onPress={() => void start(existing)}
+          onPress={() => void runSignIn(existing.signIn)}
           style={{ alignSelf: 'flex-start' }}
         />
         {/* The sign-in service keeps signing in and creating an account apart; this opens the latter. */}
@@ -78,7 +78,7 @@ function SignInCard() {
           kind="tertiary"
           compact
           disabled={busy || !create.ready}
-          onPress={() => void start(create)}
+          onPress={() => void runSignIn(create.signIn)}
           style={{ alignSelf: 'flex-start' }}
         />
       </Card>
@@ -90,7 +90,7 @@ function SignInCard() {
         confirmLabel="Combine both"
         onConfirm={() => void connect('merge')}
         onCancel={() => {
-          setChoose(undefined);
+          useSignInOutcome.setState({ choose: undefined });
           void signOut();
         }}>
         <View style={{ gap: space.xs, marginTop: space.sm }}>
@@ -108,7 +108,7 @@ function SyncStatus() {
   const { ready, signIn } = useSignIn('resume');
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [reauthError, setReauthError] = useState<string>();
+  const reauthError = useSignInOutcome((o) => o.error);
   const largeDelete = status === 'error' && errorCode === 'large-delete';
   const signedOut = status === 'error' && errorCode === 'auth';
   // Re-render each minute so "2 minutes ago" stays true.
@@ -124,17 +124,6 @@ function SyncStatus() {
       ? `Last synced ${formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}`
       : 'Not synced yet';
 
-  const signInAgain = async () => {
-    setReauthError(undefined);
-    try {
-      const tokens = await signIn();
-      if (!tokens) return;
-      const result = await completeSignIn(tokens);
-      if (result.kind === 'connected') toast(`Syncing as ${who(result.account)}`);
-    } catch (e) {
-      setReauthError(message(e));
-    }
-  };
 
   return (
     <Card>
@@ -158,7 +147,7 @@ function SyncStatus() {
         </Row>
       ) : signedOut ? (
         <Row style={{ flexWrap: 'wrap' }}>
-          <Button title="Sign in again" icon="mail-outline" compact disabled={!ready} onPress={signInAgain} />
+          <Button title="Sign in again" icon="mail-outline" compact disabled={!ready} onPress={() => void runSignIn(signIn)} />
           <Button title="Sign out" kind="tertiary" compact onPress={() => setConfirmSignOut(true)} />
         </Row>
       ) : (

@@ -2,6 +2,7 @@ import { exchangeCodeAsync, makeRedirectUri, ResponseType, useAuthRequest } from
 import { Platform } from 'react-native';
 
 import { CLOUD, DISCOVERY } from '@/config';
+import { startRedirectSignIn } from '@/state/sign-in';
 import type { Tokens } from '@/sync/auth';
 import { SyncError } from '@/sync/remote';
 
@@ -31,9 +32,11 @@ export type SignInPage = 'sign-in' | 'create' | 'resume';
 const PROMPT: Record<SignInPage, string | undefined> = { 'sign-in': 'login', create: 'create', resume: undefined };
 
 /**
- * Sign-in with an email code (A6 §3): authorization code flow with PKCE, no client secret. On the
- * web it opens a popup, which must happen straight from a tap, so the request is prepared ahead
- * and `ready` turns true once it is. On iPhone and Android it opens the system sign-in sheet.
+ * Sign-in with an email code (A6 §3): authorization code flow with PKCE, no client secret. The
+ * request is prepared ahead and `ready` turns true once it is.
+ * - Web: the sign-in page opens in this same window and comes back to the app, which finishes in
+ *   `finishRedirectSignIn` (a popup isn't reliable in a home-screen web app on iPhone).
+ * - iPhone and Android: the system sign-in sheet opens and the tokens come straight back.
  */
 export function useSignIn(page: SignInPage = 'sign-in') {
   const uri = redirectUri();
@@ -51,10 +54,17 @@ export function useSignIn(page: SignInPage = 'sign-in') {
     DISCOVERY,
   );
 
-  /** Runs the sign-in. Returns the tokens, or `null` if the person closed the sign-in window. */
+  /**
+   * Runs the sign-in. Returns the tokens, or `null` if the person closed the sign-in sheet. On the
+   * web it leaves the page instead and returns `null`.
+   */
   async function signIn(): Promise<Tokens | null> {
     if (!request) return null;
-    const result = await promptAsync({ windowFeatures: { width: 480, height: 720 } });
+    if (Platform.OS === 'web') {
+      startRedirectSignIn(request, uri);
+      return null;
+    }
+    const result = await promptAsync();
     if (result.type === 'error') {
       throw new SyncError('auth', result.error?.description || "Signing in didn't work. Try again.");
     }

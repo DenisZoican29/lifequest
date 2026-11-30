@@ -1,19 +1,35 @@
 import { Lato_400Regular, Lato_700Bold, Lato_900Black } from '@expo-google-fonts/lato';
 import { useFonts } from 'expo-font';
-import { maybeCompleteAuthSession } from 'expo-web-browser';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, type Href } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 
+import { finishRedirectSignIn, useSignInOutcome } from '@/state/sign-in';
 import { useStore } from '@/state/store';
 import { startSync } from '@/state/sync';
 import { Button, T } from '@/ui/components';
 import { font, SHELL_WIDTH, useIsDark, usePalette } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
 
-// Web sign-in opens a popup that comes back to the site root; this hands the result to the page
-// that opened it and closes the popup (A6 §3). Does nothing anywhere else.
-maybeCompleteAuthSession();
+/**
+ * Web: after coming back from the sign-in page (which returns to the site root), reopens the page
+ * the sign-in started from, so Settings shows how it went. During onboarding there is nothing to
+ * do: the onboarding screen is already showing, or the synced data moved this device past it.
+ */
+function SignInReturn({ onboarded }: { onboarded: boolean }) {
+  const router = useRouter();
+  const returnTo = useSignInOutcome((o) => o.returnTo);
+  useEffect(() => {
+    if (!returnTo) return;
+    // Cleared inside the timer: clearing it first would re-run this effect and cancel the timer.
+    const id = setTimeout(() => {
+      useSignInOutcome.setState({ returnTo: undefined });
+      if (onboarded && returnTo !== '/' && !returnTo.startsWith('/onboarding')) router.push(returnTo as Href);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [returnTo, onboarded, router]);
+  return null;
+}
 
 /** Desktop browser POC: centre a phone-width app shell (design spec §12). */
 function Shell({ children }: { children: ReactNode }) {
@@ -41,7 +57,10 @@ export default function RootLayout() {
   useEffect(() => {
     // Sync starts after the local data has loaded, so a merge never runs on an empty snapshot.
     void useStore.getState().init().then(() => {
-      if (!useStore.getState().loadError) startSync();
+      if (useStore.getState().loadError) return;
+      startSync();
+      // Web: this load may be the sign-in service sending the person back (A6 §3).
+      if (Platform.OS === 'web') void finishRedirectSignIn();
     });
     // Re-evaluate "today" so the free allowance resets when local midnight passes.
     const id = setInterval(() => useStore.getState().bumpTick(), 30_000);
@@ -102,6 +121,7 @@ export default function RootLayout() {
           {/* iPhone/Android sign-in return (lifequest://auth): reachable during onboarding too. */}
           <Stack.Screen name="auth" options={{ headerShown: false, animation: 'none' }} />
         </Stack>
+        <SignInReturn onboarded={onboarded} />
         <ToastHost />
       </Shell>
     </ThemeProvider>

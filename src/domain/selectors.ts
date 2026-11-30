@@ -3,7 +3,7 @@ import { matchesAll } from './goal-search';
 import { format, startOfWeek } from 'date-fns';
 
 import { addPeriod, daysBetween, fromLocalDate, toLocalDate } from './dates';
-import { canWarn, isQuota, isUndated, periodContaining } from './recurrence';
+import { canWarn, isDailyRule, isQuota, isUndated, periodContaining } from './recurrence';
 import type { Goal, LocalDate, Milestone, Snapshot, TaskDefinition, TaskOccurrence, TaskType } from './types';
 
 export interface QuestItem {
@@ -253,15 +253,37 @@ export function questLibrary(s: Snapshot, today: LocalDate, filter: LibraryFilte
 export interface TodayProgress {
   /** Distinct quests of this type logged today (the first log of a quest counts; more logs don't). */
   logged: number;
-  /** Distinct quests available to log today or logged today. */
+  /** Distinct quests needed today (see `neededToday`) or logged today. */
   total: number;
-  /** Quests still to log today. */
+  /** Needed today and not logged yet. */
   left: number;
+  /** Open in today's list but not needed today (e.g. "3 times a week" with days to spare). */
+  optional: number;
+  /** Something has actually slipped: an overdue quest, a quota quest that is behind, or a date range that ended unfinished. */
+  slipped: boolean;
 }
 
 /**
- * The ring above Today's list: distinct quests of the tab's type that are available to log today
- * (due or overdue, quota not yet met) or were logged on the current local date.
+ * Whether an open quest in today's list has to be done today to stay on track (addendum A7):
+ * overdue quests, dated quests due today, daily quests, and a times-per-period quest only when
+ * its remaining logs are at least the days left (skipping today would put it behind). A quest with
+ * no due date and a weekly target with days to spare can wait.
+ */
+export function neededToday(i: QuestItem): boolean {
+  if (i.overdue) return true;
+  if (i.quota) {
+    if (i.quota.missed) return false; // ended: it waits for "reschedule or delete", not a log
+    const left = i.quota.times - i.quota.done;
+    return left > 0 && left >= i.quota.daysLeft;
+  }
+  if (i.undated) return isDailyRule(i.task.recurrence);
+  return i.dueInDays <= 0;
+}
+
+/**
+ * The ring above Today's list: distinct quests of the tab's type that are needed today (see
+ * `neededToday`) or were logged on the current local date. Logging an optional quest adds it, as
+ * a bonus. Also counts what can wait, and whether anything has slipped (for the companion).
  */
 export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType, board = questBoard(s, today, 'today', type)): TodayProgress {
   const types = new Map(s.tasks.map((t) => [t.id, t.taskType]));
@@ -270,8 +292,34 @@ export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType, boa
       .filter((o) => o.status === 'completed' && o.completedOn === today && types.get(o.taskDefinitionId) === type)
       .map((o) => o.taskDefinitionId),
   );
-  const all = new Set([...board.overdue, ...board.todo].map((i) => i.task.id).concat([...logged]));
-  return { logged: logged.size, total: all.size, left: all.size - logged.size };
+  const open = [...board.overdue, ...board.todo];
+  const needed = new Set(open.filter(neededToday).map((i) => i.task.id));
+  const optional = new Set(
+    open.filter((i) => !needed.has(i.task.id) && !i.quota?.missed && !logged.has(i.task.id)).map((i) => i.task.id),
+  );
+  const all = new Set([...needed, ...logged]);
+  const left = [...needed].filter((id) => !logged.has(id)).length;
+  const slipped = board.overdue.length > 0 || open.some((i) => i.quota?.behind || i.quota?.missed);
+  return { logged: logged.size, total: all.size, left, optional: optional.size, slipped };
+}
+
+export type CompanionMood = 'cheer' | 'happy' | 'sleepy' | 'concerned';
+
+/**
+ * Sprig's mood on Today (addendum A7), from both quest types. It follows whether you are on
+ * track, not how much of today is ticked off: an untouched morning with nothing slipping is calm,
+ * not sad.
+ * - concerned: something slipped and nothing is logged yet today;
+ * - cheer: everything needed today is logged;
+ * - happy: on track, or catching up;
+ * - sleepy: a rest day, with nothing needed and nothing left to do.
+ */
+export function companionMood(parts: TodayProgress[]): CompanionMood {
+  const sum = (k: 'logged' | 'total' | 'left' | 'optional') => parts.reduce((n, p) => n + p[k], 0);
+  const logged = sum('logged');
+  if (parts.some((p) => p.slipped) && logged === 0) return 'concerned';
+  if (sum('total') === 0) return sum('optional') > 0 ? 'happy' : 'sleepy';
+  return sum('left') === 0 ? 'cheer' : 'happy';
 }
 
 export function completedTodayCount(s: Snapshot, today: LocalDate): number {
