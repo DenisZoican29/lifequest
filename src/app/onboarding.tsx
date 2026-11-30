@@ -6,6 +6,7 @@ import { completeOnboarding, createTask, MOCK_APP_CATALOG } from '@/domain/comma
 import { useStore, useToday } from '@/state/store';
 import { AppPicker, type PickedApp } from '@/ui/app-picker';
 import { Mascot, SkyHills, type Mood } from '@/ui/art';
+import { SyncCard } from '@/ui/sync-card';
 import { RepeatPicker, repeatFromRule, ruleFromRepeat, type RepeatValue } from '@/ui/repeat-picker';
 import { Button, Card, Chip, DemoBanner, Field, Row, Screen, T, toneBg, type CardTone } from '@/ui/components';
 import { space, usePalette } from '@/ui/theme';
@@ -33,6 +34,7 @@ export default function Onboarding() {
   const [repeat, setRepeat] = useState<RepeatValue>(() => ({ ...repeatFromRule(undefined), mode: 'repeating' }));
   const [coins, setCoins] = useState(10);
   const [saving, setSaving] = useState(false);
+  const [restore, setRestore] = useState(false);
 
   const minutesNum = Number(minutes);
   const minutesValid = Number.isInteger(minutesNum) && minutesNum >= 0 && minutesNum <= 1440;
@@ -131,7 +133,14 @@ export default function Onboarding() {
       </Card>
 
       <View style={{ gap: space.sm }}>
-        {step === 0 && <Button title="Create your first quest" onPress={() => setStep(1)} />}
+        {step === 0 && (
+          <>
+            <Button title="Create your first quest" onPress={() => setStep(1)} />
+            {/* Another device's data comes in through sync; its finished onboarding moves this one to Today. */}
+            <Button title="I use LifeQuest on another device" kind="tertiary" icon="sync-outline" onPress={() => setRestore(!restore)} />
+            {restore && <SyncCard />}
+          </>
+        )}
         {step === 1 && (
           <>
             <Button title="Continue" onPress={() => setStep(2)} disabled={!quest.trim()} />

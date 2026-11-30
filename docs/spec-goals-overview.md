@@ -85,7 +85,7 @@ The island gives the overview a recognizable LifeQuest look. Today, the grid lin
 
 ### Implementation notes
 
-- **Map:** a blue water gradient and small ripples frame the island. Two shadow layers below the coastline give the land depth, with subtle shade variation across the hexes. Adjacent territory colors meet directly, and thin dark lines show the hex grid. The selected territory uses a stronger fill and a dark outline. Territory sizes still follow the same quest shares.
+- **Map theme — Soft Relief:** a cool blue-gray water gradient and faint ripples frame the island. A matte base softens the goal colors, and two shallow shadow layers make the coastline look raised. Adjacent territory colors meet directly, with thin slate seams showing the hex grid. The selected territory uses a stronger fill and a dark outline. Territory sizes still follow the same quest shares.
 - **Markers:** the goal icon or initials sit above the percentage in a compact label. Labels are centered in 44 × 44 pt targets by `placeMarkers`. Each target’s accessible name includes the goal and share.
 - **Preview:** below the map, the selected goal’s color accents the edge of its panel. The name and quest count are on the left and the share is on the right. **Open goal** navigates to the goal. The selection is announced once per change through a polite live region.
 - **State on return:** the overview stays mounted under the goal page, so range, selection and scroll are kept.

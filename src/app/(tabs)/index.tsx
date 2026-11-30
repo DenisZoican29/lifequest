@@ -1,29 +1,27 @@
 import { format } from 'date-fns';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { fromLocalDate } from '@/domain/dates';
 import { allowanceFor, coinBalance, enabledApps } from '@/domain/economy';
-import { questBoard, sideQuestWarning, todayProgress, type TodayProgress } from '@/domain/selectors';
+import { questBoard, sideQuestWarning, todayProgress } from '@/domain/selectors';
 import { useStore, useToday } from '@/state/store';
-import { Coin, Mascot } from '@/ui/art';
+import { Coin, type Mood } from '@/ui/art';
 import {
   Button,
   Card,
-  IconButton,
   IconTile,
   Ionicons,
   Row,
   Screen,
-  ScreenHeader,
   StatusChip,
   T,
   UnderlineTabs,
 } from '@/ui/components';
-import { ProgressRing } from '@/ui/progress-ring';
 import { QuestListCard, QuestRows } from '@/ui/quest-row';
-import { font, space, usePalette } from '@/ui/theme';
+import { space, usePalette } from '@/ui/theme';
+import { TodayTrail } from '@/ui/today-trail';
 
 const QUEST_PREVIEW_LIMIT = 3;
 const SIDE_PREVIEW_LIMIT = 2;
@@ -31,9 +29,8 @@ const SIDE_PREVIEW_LIMIT = 2;
 type TodayTab = 'main' | 'side';
 
 /**
- * Today (addendum A4 §2): doing a quest comes first. Main and Side quest tabs (the selected
- * Underline design) sit right under the heading and show one list at a time. Completed today
- * stays below either tab and shows that tab's quest type; the Time Bank summary is shared.
+ * Today (addendum A4 §2): the trail shows progress for the selected quest type. Completed today
+ * stays below either list and shows that tab's quest type. The Time Bank summary is shared.
  */
 export default function Today() {
   const p = usePalette();
@@ -63,7 +60,12 @@ export default function Today() {
   const tabBoard = tab === 'main' ? board : sideBoard;
   const completed = tabBoard.completed;
   const completedCount = tabBoard.doneCount;
-  const progress = todayProgress(s, today, tab);
+  const mainProgress = todayProgress(s, today, 'main', board);
+  const sideProgress = todayProgress(s, today, 'side', sideBoard);
+  const progress = tab === 'main' ? mainProgress : sideProgress;
+  const totalLogged = mainProgress.logged + sideProgress.logged;
+  const totalAvailable = mainProgress.total + sideProgress.total;
+  const mood = companionMood(totalLogged, totalAvailable, board.overdue.length + sideBoard.overdue.length > 0);
   const remaining = due.slice(QUEST_PREVIEW_LIMIT);
   const showMore = expandedOn === today;
   const hasUpcoming = board.upcoming.length > 0;
@@ -73,41 +75,41 @@ export default function Today() {
   const addSideQuest = () => router.push({ pathname: '/task-form', params: { type: 'side' } });
   const openSideQuests = () => router.push({ pathname: '/quests', params: { view: 'side' } });
   const emptyTitle = board.doneCount > 0 ? 'All done for today' : hasUpcoming ? 'Nothing due today' : 'Your list is clear';
+  const sideDone = sideBoard.doneCount > 0;
   const rowDivider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border };
 
   return (
     <Screen tabs>
-      <ScreenHeader
+      <TodayTrail
         title={format(date, 'EEEE')}
-        subtitle={`${format(date, 'd MMMM')}${s.settings.dayOffset ? ' · simulated' : ''}`}
-        right={<IconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />}
-      />
-
-      <UnderlineTabs
-        label="Quest type"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'main', label: 'Main quests' },
-          {
-            value: 'side',
-            label: 'Side quests',
-            accessibilityLabel: warningLabel ? `Side quests, ${warningLabel}` : undefined,
-            trailing: warning.level && <Ionicons name="warning" size={16} color={warning.level === 'overdue' ? p.roseInk : p.goldInk} aria-hidden />,
-          },
-        ]}
-      />
-
-      {progress.total > 0 && (tab === 'main' ? due.length === 0 : sidePreview.length === 0) && (
-        <TodayRing progress={progress} side={tab === 'side'} />
-      )}
+        date={`${format(date, 'd MMMM')}${s.settings.dayOffset ? ' · simulated' : ''}`}
+        onSettings={() => router.push('/settings')}
+        progress={progress}
+        mood={mood}
+        side={tab === 'side'}>
+        <UnderlineTabs
+          label="Quest type"
+          appearance="pills"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'main', label: 'Main quests' },
+            {
+              value: 'side',
+              label: 'Side quests',
+              accessibilityLabel: warningLabel ? `Side quests, ${warningLabel}` : undefined,
+              trailing: warning.level && <Ionicons name="warning" size={16} color={tab === 'side' ? p.onForest : warning.level === 'overdue' ? p.roseInk : p.goldInk} aria-hidden />,
+            },
+          ]}
+        />
+      </TodayTrail>
 
       {tab === 'main' ? (
         <View style={styles.section}>
           {due.length > 0 ? (
             <>
               <QuestListCard>
-                <ActiveHeader progress={progress} side={false} />
+                <ActiveHeader side={false} />
                 <QuestRows items={due.slice(0, QUEST_PREVIEW_LIMIT)} today={today} divideFirst />
                 {remaining.length > 0 && (
                   <>
@@ -128,17 +130,12 @@ export default function Today() {
             </>
           ) : (
             <Card style={styles.emptyCard}>
-              <Row gap={space.md}>
-                <View aria-hidden style={{ flexShrink: 0 }}>
-                  <Mascot mood={board.doneCount > 0 ? 'cheer' : 'happy'} size={64} />
-                </View>
-                <View style={styles.grow}>
-                  <T kind="h2" accessibilityRole="header">{emptyTitle}</T>
-                  <T kind="small">
-                    {hasUpcoming ? 'Your next quests are on the board.' : board.doneCount > 0 ? 'You’ve cleared your list.' : 'Pick something small you can do today.'}
-                  </T>
-                </View>
-              </Row>
+              <View style={styles.emptyCopy}>
+                <T kind="h2" accessibilityRole="header">{emptyTitle}</T>
+                <T kind="small">
+                  {hasUpcoming ? 'Your next quests are on the board.' : board.doneCount > 0 ? 'You’ve cleared your list.' : 'Pick something small you can do today.'}
+                </T>
+              </View>
               <Button
                 compact
                 title={hasUpcoming ? 'Plan ahead' : 'Add a quest'}
@@ -154,7 +151,6 @@ export default function Today() {
           {sidePreview.length > 0 ? (
             <QuestListCard>
               <ActiveHeader
-                progress={progress}
                 side
                 note={sideUrgent.length > 0
                   ? [sideDue.length > 0 && `${sideDue.length} due`, sideSoon.length > 0 && `${sideSoon.length} due soon`].filter(Boolean).join(' · ')
@@ -165,15 +161,10 @@ export default function Today() {
             </QuestListCard>
           ) : (
             <Card style={styles.emptyCard}>
-              <Row gap={space.md}>
-                <View aria-hidden style={{ flexShrink: 0 }}>
-                  <Mascot mood="happy" size={64} />
-                </View>
-                <View style={styles.grow}>
-                  <T kind="h2" accessibilityRole="header">No side quests</T>
-                  <T kind="small">Errands and one-off jobs go here, apart from your goals.</T>
-                </View>
-              </Row>
+              <View style={styles.emptyCopy}>
+                <T kind="h2" accessibilityRole="header">{sideDone ? 'Side quests done for today' : 'No side quests'}</T>
+                <T kind="small">{sideDone ? 'You’ve cleared your side quests.' : 'Errands and one-off jobs go here, apart from your goals.'}</T>
+              </View>
               <Button compact title="Add a side quest" icon="add" onPress={addSideQuest} style={styles.emptyAction} />
             </Card>
           )}
@@ -237,82 +228,31 @@ export default function Today() {
   );
 }
 
-/**
- * The top of the Active quests card: the progress ring, the title, and how many are logged and
- * left (plus, for side quests, what's due and a See all link).
- */
-function ActiveHeader({ progress, side, note, trailing }: {
-  progress: TodayProgress;
+function companionMood(logged: number, total: number, hasOverdue: boolean): Mood {
+  if (total === 0) return 'sleepy';
+  if (logged === 0) return hasOverdue ? 'concerned' : 'sleepy';
+  return logged >= total ? 'cheer' : 'happy';
+}
+
+/** Title and optional deadline context for the selected list. */
+function ActiveHeader({ side, note, trailing }: {
   side: boolean;
   note?: string;
   trailing?: ReactNode;
 }) {
-  const { logged, total, left } = progress;
-  const noun = side ? 'side quest' : 'quest';
-  const count = left === 0 ? `All ${noun}s logged today` : `${logged} of ${total} logged today · ${left} left`;
   return (
     <View style={styles.activeHeader}>
-      {total > 0 && <RingDial progress={progress} size={52} />}
       <View style={styles.grow}>
         <T kind="h3" accessibilityRole="header">{side ? 'Active side quests' : 'Active quests'}</T>
-        <T kind="meta">{total > 0 ? count : note}</T>
-        {total > 0 && !!note && <T kind="meta">{note}</T>}
+        {note && <T kind="meta">{note}</T>}
       </View>
       {trailing}
     </View>
   );
 }
 
-/** The ring itself: rose at zero, amber while it builds, green when full. */
-function RingDial({ progress, size }: { progress: TodayProgress; size: number }) {
-  const p = usePalette();
-  const { logged, total, left } = progress;
-  const tone = logged === 0
-    ? { arc: p.roseInk, track: p.rose, ink: p.roseInk }
-    : left === 0 ? { arc: p.forestBright, track: p.track, ink: p.forest }
-    : { arc: p.gold, track: p.track, ink: p.goldInk };
-  const plural = (n: number) => `${n} quest${n === 1 ? '' : 's'}`;
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={`${logged} of ${plural(total)} logged today${left === 0 ? '' : `, ${left} left`}`}
-      aria-valuemin={0}
-      aria-valuemax={total}
-      aria-valuenow={logged}>
-      <ProgressRing ratio={total ? logged / total : 0} size={size} stroke={6} color={tone.arc} track={tone.track}>
-        {/* Capped so large text sizes keep the count inside the ring; the row beside it scales freely. */}
-        <Text maxFontSizeMultiplier={1.2} style={[styles.ringCount, { color: tone.ink, fontSize: `${logged}/${total}`.length > 4 ? 12 : 14 }]}>
-          {logged}/{total}
-        </Text>
-      </ProgressRing>
-    </View>
-  );
-}
-
-/**
- * One ring above the selected list (addendum A4 §2, Today progress ring): distinct quests logged
- * today out of those available or logged today. Rose at zero, amber while it builds, green when full.
- */
-function TodayRing({ progress, side }: { progress: TodayProgress; side: boolean }) {
-  const { logged, total, left } = progress;
-  const noun = side ? 'side quest' : 'quest';
-  const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-  return (
-    <View style={styles.ring}>
-      <RingDial progress={progress} size={64} />
-      <View style={styles.grow}>
-        <T kind="bodyStrong">{left === 0 ? `All ${noun}s logged today` : `${plural(left)} left to log`}</T>
-        <T kind="meta">{logged} of {plural(total)} logged today</T>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   activeHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
-  ring: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  ringCount: { fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   section: { gap: space.sm },
   grow: { flex: 1 },
   moreQuests: {
@@ -320,6 +260,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm, paddingHorizontal: space.md, minHeight: 44,
   },
   emptyCard: { gap: space.md },
+  emptyCopy: { gap: space.xs },
   emptyAction: { alignSelf: 'flex-start' },
   completedToggle: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: space.md, gap: space.sm },
   completedEmpty: { paddingHorizontal: space.md, paddingBottom: space.md },

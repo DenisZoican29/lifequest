@@ -131,7 +131,8 @@ Redirect URIs (single-page app platform): `https://deniszoican29.github.io/lifeq
 
 - The API lives in the same repo under `api/`, with its own `package.json`.
 - A new workflow, `.github/workflows/deploy-api.yml`, runs on pushes to `master` that change `api/`: it installs, runs the API tests, and deploys with `Azure/functions-action`.
-- GitHub logs in to Azure with **OpenID Connect** (a federated credential on an Azure app registration). The repo stores only IDs (client, tenant, subscription) as GitHub secrets. No password or publish profile.
+- GitHub logs in to Azure with **OpenID Connect**: app registration `github-lifequest-deploy` (client ID `f88c81f0-2c2f-47f4-9b54-999c64c293ae`, main tenant) with a federated credential for subject `repo:DenisZoican29@308850800/lifequest@1466685212:ref:refs/heads/master`. GitHub now pins the owner and repo by numeric ID in that subject; the plain `repo:owner/name:…` form is refused. Its only permission is *Website Contributor* on `func-lifequest`. The repo stores only IDs (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`) as GitHub secrets. No password or publish profile.
+- Working since 1 Dec 2026: the first automated deploy passed typecheck, the 17 API tests, the build, the Azure login and the deploy.
 - The existing Pages workflow stays as it is. The public settings (API URL, Entra client ID and authority) go in `src/config.ts`.
 
 ## 9. Moving from A5

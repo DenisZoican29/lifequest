@@ -168,6 +168,20 @@ export function updateGoal(s: Snapshot, clock: Clock, id: string, input: GoalInp
   });
 }
 
+/**
+ * Deletes a goal for good. Its linked quests stay, without a goal; its milestones go with it.
+ * Coins already earned stay in the ledger.
+ */
+export function deleteGoal(s: Snapshot, clock: Clock, id: string): ChangeSet {
+  find(s.goals, id, 'Goal');
+  const now = clock.now().toISOString();
+  const unlinked = s.tasks.filter((t) => t.goalId === id).map(({ goalId: _goal, ...t }) => ({ ...t, updatedAt: now }));
+  return changes({
+    put: { tasks: unlinked },
+    delete: { goals: [id], milestones: s.milestones.filter((m) => m.goalId === id).map((m) => m.id) },
+  });
+}
+
 export function setGoalStatus(s: Snapshot, clock: Clock, id: string, status: GoalStatus): ChangeSet {
   const goal = find(s.goals, id, 'Goal');
   return changes({ put: { goals: [{ ...goal, status, updatedAt: clock.now().toISOString() }] } });
@@ -350,8 +364,9 @@ export function rescheduleWindow(s: Snapshot, clock: Clock, id: string, end: str
 }
 
 /**
- * Deletes a quest for good. Its open occurrences go with it; completed ones and the coins they
- * paid stay as history (the ledger is never rewritten).
+ * Deletes a quest for good: it disappears from every list, its history and goal progress. Its
+ * completed occurrences stay in storage only because the coins they paid are never taken back
+ * (the ledger is never rewritten).
  */
 export function deleteTask(s: Snapshot, _clock: Clock, id: string): ChangeSet {
   find(s.tasks, id, 'Task');

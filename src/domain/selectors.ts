@@ -263,8 +263,7 @@ export interface TodayProgress {
  * The ring above Today's list: distinct quests of the tab's type that are available to log today
  * (due or overdue, quota not yet met) or were logged on the current local date.
  */
-export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType): TodayProgress {
-  const board = questBoard(s, today, 'today', type);
+export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType, board = questBoard(s, today, 'today', type)): TodayProgress {
   const types = new Map(s.tasks.map((t) => [t.id, t.taskType]));
   const logged = new Set(
     s.occurrences

@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { useStore } from '@/state/store';
+import { startSync } from '@/state/sync';
 import { Button, T } from '@/ui/components';
 import { font, SHELL_WIDTH, useIsDark, usePalette } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
@@ -33,7 +34,10 @@ export default function RootLayout() {
   const fontsReady = fontsLoaded || !!fontError;
 
   useEffect(() => {
-    void useStore.getState().init();
+    // Sync starts after the local data has loaded, so a merge never runs on an empty snapshot.
+    void useStore.getState().init().then(() => {
+      if (!useStore.getState().loadError) startSync();
+    });
     // Re-evaluate "today" so the free allowance resets when local midnight passes.
     const id = setInterval(() => useStore.getState().bumpTick(), 30_000);
     return () => clearInterval(id);
@@ -55,7 +59,10 @@ export default function RootLayout() {
               <T kind="muted" style={{ textAlign: 'center' }}>
                 {loadError}. Private windows or blocked site data can prevent saving.
               </T>
-              <Button title="Try again" onPress={() => void useStore.getState().init()} />
+              <Button
+                title="Try again"
+                onPress={() => void useStore.getState().init().then(() => !useStore.getState().loadError && startSync())}
+              />
             </>
           ) : (
             <ActivityIndicator color={p.forest} />

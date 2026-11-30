@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { setGoalStatus } from '@/domain/commands';
+import { deleteGoal, setGoalStatus } from '@/domain/commands';
 import { fromLocalDate } from '@/domain/dates';
 import { goalInsights, type QuestCompletions, type QuestStanding } from '@/domain/goal-insights';
 import { goalSlots } from '@/domain/goal-share';
@@ -11,7 +11,7 @@ import { questItem, type QuestItem } from '@/domain/selectors';
 import type { Snapshot } from '@/domain/types';
 import { useStore, useToday } from '@/state/store';
 import { Mascot } from '@/ui/art';
-import { Button, Card, EmptyState, IconButton, Ionicons, ProgressBar, Row, Screen, SectionLabel, Segmented, StatusChip, T } from '@/ui/components';
+import { Button, Card, ConfirmDialog, EmptyState, IconButton, Ionicons, ProgressBar, Row, Screen, SectionLabel, Segmented, StatusChip, T } from '@/ui/components';
 import { ActivityGrid, ConsistencyRing, goalColor, StatTile, WeekBars } from '@/ui/goal-charts';
 import { GoalMark, QuestMark } from '@/ui/goal-mark';
 import { QuestRow } from '@/ui/quest-row';
@@ -34,6 +34,8 @@ export default function GoalDetail() {
   const today = useToday();
   const goal = s.goals.find((g) => g.id === id);
   const insights = useMemo(() => (goal ? goalInsights(s, goal, today) : undefined), [s, goal, today]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   if (!goal || !insights) {
     return (
@@ -50,10 +52,20 @@ export default function GoalDetail() {
   const editGoal = () => router.push({ pathname: '/goal-form', params: { id: goal.id } });
   const addQuest = () => router.push({ pathname: '/task-form', params: { goalId: goal.id } });
 
-  const status = async (next: 'active' | 'completed' | 'archived') => {
+  const status = async (next: 'active' | 'completed') => {
     const res = await run((st, c) => setGoalStatus(st, c, goal.id, next));
     if (!res.ok) return toast(res.message, 'error');
-    toast(next === 'completed' ? 'Goal reached. What a journey!' : next === 'archived' ? 'Goal archived' : 'Goal reopened');
+    toast(next === 'completed' ? 'Goal reached. What a journey!' : 'Goal reopened');
+  };
+
+  const remove = async () => {
+    setDeleting(true);
+    const res = await run((st, c) => deleteGoal(st, c, goal.id));
+    setDeleting(false);
+    setConfirmDelete(false);
+    if (!res.ok) return toast(res.message, 'error');
+    toast('Goal deleted');
+    router.back();
   };
 
   return (
@@ -157,8 +169,21 @@ export default function GoalDetail() {
       <View style={{ gap: space.sm }}>
         {goal.status !== 'completed' && insights.health !== 'past-deadline' && <Button kind="secondary" title="Mark goal reached" onPress={() => status('completed')} />}
         {goal.status !== 'active' && <Button kind="secondary" title="Reopen goal" onPress={() => status('active')} />}
-        {goal.status !== 'archived' && <Button kind="tertiary" title="Archive goal" onPress={() => status('archived')} />}
+        <Button kind="tertiary" title="Delete goal" icon="trash-outline" onPress={() => setConfirmDelete(true)} />
       </View>
+
+      <ConfirmDialog
+        visible={confirmDelete}
+        title="Delete this goal?"
+        body={linked.length > 0
+          ? `Its ${linked.length} linked quest${linked.length === 1 ? ' stays' : 's stay'}, just without a goal. This can't be undone.`
+          : "This can't be undone."}
+        confirmLabel="Delete"
+        kind="danger"
+        busy={deleting}
+        onConfirm={remove}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </Screen>
   );
 }

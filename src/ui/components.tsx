@@ -201,15 +201,17 @@ export function Button({
   );
 }
 
-export function IconButton({ icon, onPress, label }: { icon: IconName; onPress: () => void; label: string }) {
+export function IconButton({ icon, onPress, label, disabled }: { icon: IconName; onPress: () => void; label: string; disabled?: boolean }) {
   const p = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
       hitSlop={4}
-      style={({ pressed }) => [styles.iconButton, { backgroundColor: p.surface, borderColor: p.border, opacity: pressed ? 0.7 : 1 }]}>
+      style={({ pressed }) => [styles.iconButton, { backgroundColor: p.surface, borderColor: p.border, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}>
       <Ionicons name={icon} size={20} color={p.ink} />
     </Pressable>
   );
@@ -332,17 +334,22 @@ export function Segmented<V extends string>({
 }
 
 /** View navigation between adjacent lists. Use Segmented for field values and settings. */
-export function UnderlineTabs<V extends string>({ options, value, onChange, label, fit = false }: {
+export function UnderlineTabs<V extends string>({ options, value, onChange, label, fit = false, appearance = 'underline' }: {
   options: { value: V; label: string; accessibilityLabel?: string; trailing?: ReactNode; count?: number }[];
   value: V;
   onChange: (v: V) => void;
   label: string;
   /** Size tabs to their labels (still filling the row), so a short "All" leaves room for longer ones. */
   fit?: boolean;
+  appearance?: 'underline' | 'pills';
 }) {
   const p = usePalette();
+  const pills = appearance === 'pills';
   return (
-    <View accessibilityRole="tablist" aria-label={label} style={[styles.underlineTabs, { borderBottomColor: p.border }]}>
+    <View accessibilityRole="tablist" aria-label={label} style={[
+      styles.underlineTabs,
+      pills ? styles.pillTabs : { borderBottomColor: p.border },
+    ]}>
       {options.map((o) => {
         const selected = value === o.value;
         return (
@@ -352,13 +359,19 @@ export function UnderlineTabs<V extends string>({ options, value, onChange, labe
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             aria-selected={selected}
             onPress={() => onChange(o.value)}
-            style={({ pressed }) => [styles.underlineTab, fit && styles.underlineTabFit, pressed && { opacity: 0.7 }]}>
+            style={({ pressed }) => [
+              styles.underlineTab,
+              fit && styles.underlineTabFit,
+              pills && styles.pillTab,
+              pills && selected && { backgroundColor: p.forest },
+              pressed && { opacity: 0.7 },
+            ]}>
             <View style={styles.underlineTitle}>
-              <T kind="bodyStrong" color={selected ? p.ink : p.muted} style={{ flexShrink: 1, textAlign: 'center' }}>{o.label}</T>
+              <T kind="bodyStrong" color={selected ? pills ? p.onForest : p.ink : p.muted} style={{ flexShrink: 1, textAlign: 'center' }}>{o.label}</T>
               {o.trailing}
               {!!o.count && <View aria-hidden><T kind="meta" color={p.roseInk}>{o.count}</T></View>}
             </View>
-            {selected && <View aria-hidden style={[styles.underline, { backgroundColor: p.questColors.blue }]} />}
+            {selected && !pills && <View aria-hidden style={[styles.underline, { backgroundColor: p.questColors.blue }]} />}
           </Pressable>
         );
       })}
@@ -376,6 +389,8 @@ export function Field({
   hint,
   error,
   inline,
+  secure,
+  plain,
 }: {
   label: string;
   value: string;
@@ -386,6 +401,10 @@ export function Field({
   hint?: string;
   error?: string;
   inline?: boolean;
+  /** Hides what is typed (tokens). */
+  secure?: boolean;
+  /** No auto-capitalising or autocorrect (names, codes, tokens). */
+  plain?: boolean;
 }) {
   const { palette: p, focusHandlers, frame, highlighted } = useInputFrame({ invalid: Boolean(error) });
   return (
@@ -404,6 +423,8 @@ export function Field({
           multiline={multiline}
           keyboardType={numeric ? 'number-pad' : 'default'}
           inputMode={numeric ? 'numeric' : 'text'}
+          secureTextEntry={secure}
+          {...(plain || secure ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false, autoComplete: 'off' as const } : {})}
           {...focusHandlers}
           style={[
             inputStyles.frame,
@@ -639,6 +660,8 @@ const styles = StyleSheet.create({
   disclosureCardBody: { borderTopWidth: 1, padding: space.md, gap: space.sm },
   underlineTabs: { flexDirection: 'row', borderBottomWidth: 1 },
   underlineTab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingVertical: space.xs },
+  pillTabs: { borderBottomWidth: 0, gap: space.xs },
+  pillTab: { minHeight: TOUCH, borderRadius: radius.sm },
   underlineTabFit: { flexBasis: 'auto', paddingHorizontal: space.sm },
   underlineTitle: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.xs },
   underline: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 2 },

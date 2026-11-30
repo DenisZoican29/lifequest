@@ -4,33 +4,36 @@ import { Pressable, View } from 'react-native';
 
 import { goalInsights, type GoalInsights } from '@/domain/goal-insights';
 import { goalSlots } from '@/domain/goal-share';
-import type { Goal } from '@/domain/types';
+import type { Goal, LocalDate } from '@/domain/types';
 import { useStore, useToday } from '@/state/store';
 import { Button, Card, EmptyState, Ionicons, Row, Screen, ScreenHeader, StatusChip, T, UnderlineTabs } from '@/ui/components';
 import { goalColor } from '@/ui/goal-charts';
 import { GoalMark } from '@/ui/goal-mark';
 import { GoalsOverview } from '@/ui/goals-overview';
+import { QuestHistory } from '@/ui/quest-history';
 import { space, usePalette } from '@/ui/theme';
 import { healthStyle } from '@/ui/visuals';
 
-type RoadmapView = 'active' | 'reached';
+type RoadmapView = 'active' | 'reached' | 'history';
 
 const VIEWS: { value: RoadmapView; label: string }[] = [
   { value: 'active', label: 'Active' },
   { value: 'reached', label: 'Reached' },
+  { value: 'history', label: 'History' },
 ];
 
 const byDeadline = (a: Goal, b: Goal) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') || a.title.localeCompare(b.title);
 
 /**
  * Roadmap (addendum A4 §3): **Active** is the goals overview (territory map and every active goal);
- * **Reached** lists finished goals, with archived ones in a collapsed section below.
+ * **Reached** lists finished goals and **History** shows quest logs across goals and quest types.
  */
 export default function Roadmap() {
   const p = usePalette();
   const s = useStore((st) => st.snapshot);
   const today = useToday();
   const [view, setView] = useState<RoadmapView>('active');
+  const [historyDay, setHistoryDay] = useState<LocalDate>();
   const [showArchived, setShowArchived] = useState(false);
   const newGoal = () => router.push('/goal-form');
 
@@ -55,9 +58,11 @@ export default function Roadmap() {
         right={<Button compact icon="add" title="New goal" onPress={newGoal} />}
       />
 
-      <UnderlineTabs options={VIEWS} value={view} onChange={setView} label="Goal status" />
+      <UnderlineTabs options={VIEWS} value={view} onChange={setView} label="Roadmap view" />
 
-      {view === 'active' ? (
+      {view === 'history' ? (
+        <QuestHistory today={today} selected={historyDay} onChange={(day) => setHistoryDay(day === today ? undefined : day)} />
+      ) : view === 'active' ? (
         activeCount > 0 ? (
           <GoalsOverview />
         ) : (

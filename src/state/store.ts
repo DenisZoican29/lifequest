@@ -7,6 +7,7 @@ import { createClock, type Clock } from '@/domain/dates';
 import { allowanceFor, enabledApps } from '@/domain/economy';
 import { emptySnapshot, type ChangeSet, type Snapshot } from '@/domain/types';
 import { WebMockAppBlocker, type AppBlocker } from '@/platform/app-blocker';
+import { diffSnapshots, isEmptyChange } from '@/sync/merge';
 
 export type Result<T = void> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -19,6 +20,11 @@ interface AppState {
   init(): Promise<void>;
   /** Runs a pure command against the latest snapshot and commits it atomically. */
   run<T = void>(command: (s: Snapshot, clock: Clock) => ChangeSet | { changes: ChangeSet; value: T }): Promise<Result<T>>;
+  /**
+   * Sync: turns the data into what `change` returns (a merge with the GitHub copy), inside the
+   * write queue so a change made meanwhile is never lost or overwritten.
+   */
+  transact(change: (s: Snapshot) => Snapshot): Promise<void>;
   eraseAll(): Promise<void>;
   bumpTick(): void;
 }
@@ -29,6 +35,12 @@ export const storageIsDurable = repo.durable;
 
 /** Mutations are serialized so each command sees the result of the previous one. */
 let queue: Promise<unknown> = Promise.resolve();
+
+/** Called after each successful local change (sync uses it to save to GitHub soon after). */
+let changeListener: (() => void) | undefined;
+export function onLocalChange(listener: (() => void) | undefined) {
+  changeListener = listener;
+}
 
 export function clockFor(s: Snapshot): Clock {
   return createClock(s.settings.dayOffset);
@@ -69,6 +81,7 @@ export const useStore = create<AppState>((set, get) => ({
         const snapshot = await repo.load();
         set({ snapshot });
         await syncBlocker(snapshot);
+        changeListener?.();
         return { ok: true as const, value };
       } catch (e) {
         if (e instanceof DomainError) return { ok: false as const, message: e.message };
@@ -77,6 +90,20 @@ export const useStore = create<AppState>((set, get) => ({
       }
     });
     queue = job;
+    return job;
+  },
+
+  transact(change) {
+    const job = queue.then(async () => {
+      const current = get().snapshot;
+      const cs = diffSnapshots(current, change(current));
+      if (isEmptyChange(cs)) return;
+      await repo.commit(cs);
+      const snapshot = await repo.load();
+      set({ snapshot });
+      await syncBlocker(snapshot);
+    });
+    queue = job.catch(() => undefined);
     return job;
   },
 

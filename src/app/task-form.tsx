@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  archiveTask,
   createTask,
+  deleteTask,
   MAX_REWARD_COINS,
   MAX_SNOOZE_DAYS,
   nextDueOf,
@@ -64,7 +64,7 @@ export default function TaskForm() {
   const [icon, setIcon] = useState<QuestIcon | undefined>(() => questIconPreset(existing?.icon)?.key);
   const [color, setColor] = useState<QuestColor | undefined>(isQuestColor(existing?.color) ? existing.color : undefined);
   const [reminder, setReminder] = useState<number | undefined>(existing?.reminderDaysBefore);
-  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [more, setMore] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
@@ -143,14 +143,14 @@ export default function TaskForm() {
     if (completed) router.back();
   };
 
-  const archive = async () => {
+  const remove = async () => {
     if (!existing || saving) return;
     setSaving(true);
-    const res = await run((st, c) => archiveTask(st, c, existing.id));
+    const res = await run((st, c) => deleteTask(st, c, existing.id));
     setSaving(false);
-    setConfirmArchive(false);
+    setConfirmDelete(false);
     if (!res.ok) return toast(res.message, 'error');
-    toast('Quest archived — history kept');
+    toast(isSide ? 'Side quest deleted' : 'Quest deleted');
     router.back();
   };
 
@@ -319,20 +319,20 @@ export default function TaskForm() {
                 )}
               </>
             ) : null}
-            {existing.active && <Button title="Archive quest" icon="archive-outline" kind="tertiary" compact disabled={saving} onPress={() => setConfirmArchive(true)} />}
+            <Button title={`Delete ${questTypeLabel}`} icon="trash-outline" kind="tertiary" compact disabled={saving} onPress={() => setConfirmDelete(true)} />
           </View>
         )}
       </Card>}
 
       <ConfirmDialog
-        visible={confirmArchive}
-        title="Archive this quest?"
-        body="Open occurrences are removed. Completed history and earned coins stay."
-        confirmLabel="Archive"
+        visible={confirmDelete}
+        title={`Delete this ${questTypeLabel}?`}
+        body="It disappears from your quests, history and goal progress. This can't be undone. Coins you already earned stay."
+        confirmLabel="Delete"
         kind="danger"
         busy={saving}
-        onConfirm={archive}
-        onCancel={() => setConfirmArchive(false)}
+        onConfirm={remove}
+        onCancel={() => setConfirmDelete(false)}
       />
       {snoozeOpen && open && (
         <DatePickerDialog

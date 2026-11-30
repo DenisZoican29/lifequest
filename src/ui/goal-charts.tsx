@@ -316,16 +316,15 @@ export function TerritoryMap({
                 </LinearGradient>
               </Defs>
               <Rect width={width} height={height} fill="url(#lifequest-map-water)" />
-              <Path d={ripples} fill="none" stroke={p.mapRipple} strokeOpacity={0.29} strokeWidth={1} strokeLinecap="round" />
-              <Path d={coast.join('')} fill="none" stroke={p.mapRipple} strokeOpacity={0.12} strokeWidth={11} strokeLinecap="round" />
-              <Path d={land} fill={p.ink} fillOpacity={0.13} transform="translate(0,6)" />
-              <Path d={land} fill={p.ink} fillOpacity={0.28} transform="translate(0,3)" />
-              <Path d={land} fill={p.surface} />
+              <Path d={ripples} fill="none" stroke={p.mapRipple} strokeOpacity={0.24} strokeWidth={0.8} strokeLinecap="round" />
+              <Path d={land} fill={p.mapDepth} fillOpacity={0.2} transform="translate(0,5)" />
+              <Path d={land} fill={p.mapDepth} fillOpacity={0.43} transform="translate(0,2.5)" />
+              <Path d={land} fill={p.mapLand} />
               {tiles.map((tile) => {
                 const part = tile.owner >= 0 ? parts[tile.owner] : undefined;
                 // Use the coordinates so the tile texture stays fixed when the selected goal changes.
                 const shade = Math.abs((tile.q * 7 + tile.r * 13) % 4);
-                const opacity = 0.57 + shade * 0.035 + (tile.owner === selected ? 0.2 : 0);
+                const opacity = 0.48 + shade * 0.018 + (tile.owner === selected ? 0.1 : 0);
                 return (
                   <Path
                     key={`${tile.q},${tile.r}`}
@@ -333,13 +332,13 @@ export function TerritoryMap({
                     fill={part ? goalColor(p, part.slot) : p.track}
                     fillOpacity={opacity}
                     stroke={p.mapEdge}
-                    strokeOpacity={0.23}
-                    strokeWidth={0.65}
+                    strokeOpacity={0.28}
+                    strokeWidth={0.6}
                   />
                 );
               })}
-              <Path d={coast.join('')} fill="none" stroke={p.mapRipple} strokeOpacity={0.76} strokeWidth={1.1} strokeLinecap="round" />
-              {outline.length > 0 && <Path d={outline.join('')} fill="none" stroke={p.mapEdge} strokeOpacity={0.84} strokeWidth={1.6} strokeLinecap="round" />}
+              <Path d={coast.join('')} fill="none" stroke={p.mapRipple} strokeOpacity={0.85} strokeWidth={1.3} strokeLinecap="round" />
+              {outline.length > 0 && <Path d={outline.join('')} fill="none" stroke={p.mapEdge} strokeOpacity={0.77} strokeWidth={1.4} strokeLinecap="round" />}
             </Svg>
           </View>
           {/* Tap zones: one per claimed cell, brick-laid so they tile the hexes. Not focusable: keyboard and screen-reader users use the markers and the goal list. */}

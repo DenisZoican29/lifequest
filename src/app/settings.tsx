@@ -5,8 +5,10 @@ import { setBaseAllowance, setOffers, setSelectedApps, setTheme } from '@/domain
 import type { ThemePreference } from '@/domain/types';
 import { enabledApps } from '@/domain/economy';
 import { storageIsDurable, useStore } from '@/state/store';
+import { sync, useSync } from '@/state/sync';
 import { AppPicker, type PickedApp } from '@/ui/app-picker';
 import { Button, Card, ConfirmDialog, Field, Row, Screen, SectionLabel, Segmented, DemoBanner, T } from '@/ui/components';
+import { SyncCard } from '@/ui/sync-card';
 import { toast } from '@/ui/toast';
 
 /** Settings (addendum A4 §5): Appearance, Screen time (allowance, apps, prices) and Data. */
@@ -18,6 +20,7 @@ export default function Settings() {
   const [apps, setApps] = useState<PickedApp[]>(enabledApps(s.apps).map((a) => ({ appRef: a.appRef, label: a.label })));
   const [offers, setOffersDraft] = useState(s.settings.offers.map((o) => ({ ...o, minutes: String(o.minutes), coins: String(o.coins) })));
   const [confirmErase, setConfirmErase] = useState(false);
+  const synced = useSync((st) => st.status !== 'off');
 
   const known = s.apps.map((a) => ({ appRef: a.appRef, label: a.label }));
 
@@ -90,12 +93,17 @@ export default function Settings() {
         <Button title="Save prices" kind="secondary" compact onPress={saveOffers} style={{ alignSelf: 'flex-start' }} />
       </Card>
 
+      <SectionLabel>Sync</SectionLabel>
+      <SyncCard />
+
       <SectionLabel>Data</SectionLabel>
       <Card>
         <T kind="muted">
-          {storageIsDurable
-            ? 'Everything is stored only in this browser (IndexedDB). Clearing site data erases it. Nothing is sent to a server.'
-            : 'This build keeps data in memory only — it will be lost when the app closes.'}
+          {!storageIsDurable
+            ? 'This build keeps data in memory only — it will be lost when the app closes.'
+            : synced
+              ? 'Saved on this device and synced to your GitHub repo.'
+              : 'Saved only on this device. Clearing site data erases it. Turn on sync to keep a copy on GitHub.'}
         </T>
         <T kind="small">Each side quest has a deadline warning (1 day before unless you change it, e.g. 2 weeks for an oil change). The warning icon appears on Today and Quests from then on. Push notifications come with the phone app.</T>
       </Card>
@@ -104,12 +112,16 @@ export default function Settings() {
       <ConfirmDialog
         visible={confirmErase}
         title="Erase everything?"
-        body="Goals, quests, coins, purchases and usage will be permanently deleted from this browser."
+        body={synced
+          ? 'Goals, quests, coins, purchases and usage will be deleted from this device, and it stops syncing. The copy on GitHub stays.'
+          : 'Goals, quests, coins, purchases and usage will be permanently deleted from this browser.'}
         confirmLabel="Erase"
         kind="danger"
         onCancel={() => setConfirmErase(false)}
         onConfirm={async () => {
           setConfirmErase(false);
+          // Disconnect first, so the erase stays on this device instead of syncing to every device.
+          await sync.disconnect();
           await useStore.getState().eraseAll(); // route guard returns to onboarding
         }}
       />
