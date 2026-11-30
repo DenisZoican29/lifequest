@@ -1,6 +1,6 @@
 # LifeQuest spec addendum A6: Sync with Azure
 
-**Status:** in progress. Azure resources and the sign-in tenant exist (25 Nov – 1 Dec 2026, §7). The API and the app changes are not implemented yet.
+**Status:** implemented for the web (1 Dec 2026). Azure resources and sign-in tenant (§7), the API (§4, deployed by `deploy-api.yml`) and the app side (sign-in, Azure sync, Settings) are done and were checked end to end in Chrome on http://127.0.0.1:8081 with a test account. The iPhone and Android redirect, Google sign-in and storage-key hardening are still open.
 **Replaces:** addendum A5 (`docs/spec-github-sync.md`, sync through a private GitHub repo). The GitHub repo + token setup goes. A5's merge engine stays unchanged.
 **Hosting:** the app stays on GitHub Pages (https://deniszoican29.github.io/lifequest/). Only the API and the database live in Azure.
 
@@ -12,6 +12,8 @@ What does not change:
 
 - Each device keeps its full local copy (IndexedDB on web, SQLite on native) and works offline.
 - When syncs happen (A5 §2), how merging works (A5 §3) and its repairs and known limits.
+
+Changed in A6: a change syncs 2 s after it, but at least every 10 s while changes keep coming, and a change still waiting is synced when the app or tab is left (`pagehide`, `visibilitychange`, app going to the background).
 
 ## 2. Architecture
 
@@ -53,6 +55,9 @@ Azure Cosmos DB  (one JSON document per user)
   | Scopes requested | `openid offline_access email api://3612bcfa-f5ad-4ea7-9837-2fb25ef0b6ce/data.readwrite` |
 
 - The app uses the **ID token** only to show who is signed in (email, name). Only the **access token** is sent to the API.
+- **Continue with email** always opens the sign-in page (`prompt=login`), even if the sign-in service still remembers someone in this browser, so a first sign-in never quietly connects the wrong account. **Sign in again** (FR-S5) leaves it off and reuses the remembered session when there is one.
+- The sign-in service keeps signing in and creating an account apart: a new email gets "We couldn't find an account" and has to choose **Create one** on that page. A hint in the app, or opening the sign-up page directly, is a possible improvement.
+- On the web the sign-in opens in a popup. It returns to the site root, where `maybeCompleteAuthSession()` (top of `src/app/_layout.tsx`) hands the result back and closes the popup.
 - **How long sign-in lasts:**
 
   | Token | Lifetime |

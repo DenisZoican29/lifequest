@@ -1,41 +1,41 @@
 import { formatDistanceToNow } from 'date-fns';
 import { useEffect, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 
-import { sync, useSync } from '@/state/sync';
+import { completeSignIn, finishConnect, signOut, sync, useSync } from '@/state/sync';
+import type { Account } from '@/sync/auth';
 import type { ConnectMode } from '@/sync/engine';
-import { SyncError } from '@/sync/github';
-import { Button, Card, ConfirmDialog, DisclosureCard, Field, Row, T } from '@/ui/components';
+import { SyncError } from '@/sync/remote';
+import { Button, Card, ConfirmDialog, Row, T } from '@/ui/components';
 import { space, usePalette } from '@/ui/theme';
 import { toast } from '@/ui/toast';
+import { useSignIn } from '@/ui/use-sign-in';
 
-const NEW_REPO_URL = 'https://github.com/new';
-const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+const message = (e: unknown) => (e instanceof SyncError ? e.message : "Couldn't turn on sync. Please try again.");
+const who = (a?: Account) => a?.email ?? a?.name ?? 'your account';
 
-const message = (e: unknown) => (e instanceof SyncError ? e.message : 'Could not connect. Please try again.');
-
-/** Sync with GitHub (addendum A5): connect a private repo, or see the sync status. */
+/** Sync across devices (addendum A6): sign in with an email code, or see the sync status. */
 export function SyncCard() {
   const status = useSync((s) => s.status);
-  return status === 'off' ? <ConnectSync /> : <SyncStatus />;
+  return status === 'off' ? <SignInCard /> : <SyncStatus />;
 }
 
-function ConnectSync() {
+function SignInCard() {
   const p = usePalette();
-  const [repo, setRepo] = useState('');
-  const [token, setToken] = useState('');
+  const { ready, signIn } = useSignIn({ chooseAccount: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [choose, setChoose] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [choose, setChoose] = useState<Account>();
 
-  const connect = async (mode: ConnectMode) => {
-    setChoose(false);
-    setBusy(true);
+  const start = async () => {
     setError(undefined);
     try {
-      await sync.connect(repo, token, mode);
-      toast('Sync is on');
+      const tokens = await signIn();
+      if (!tokens) return;
+      setBusy(true);
+      const result = await completeSignIn(tokens);
+      if (result.kind === 'choose') return setChoose(result.account);
+      toast(`Syncing as ${who(result.account)}`);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -43,84 +43,64 @@ function ConnectSync() {
     }
   };
 
-  const start = async () => {
+  const connect = async (mode: ConnectMode) => {
+    const account = choose!;
+    setChoose(undefined);
     setBusy(true);
-    setError(undefined);
     try {
-      const { remoteHasData, localHasData } = await sync.probe(repo, token);
-      setBusy(false);
-      if (remoteHasData && localHasData) return setChoose(true);
-      await connect('merge');
+      await finishConnect(account, mode);
+      toast(`Syncing as ${who(account)}`);
     } catch (e) {
-      setBusy(false);
       setError(message(e));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <>
       <Card>
-        <T kind="bodyStrong">Sync with GitHub</T>
-        <T kind="small">Keep the same quests, goals and coins on all your devices, saved in a private GitHub repo you own.</T>
-        <View>
-          <Field label="Repository" value={repo} onChangeText={setRepo} placeholder="your-name/lifequest-data" plain />
-          <Field label="Access token" value={token} onChangeText={setToken} placeholder="github_pat_…" secure />
-          {error && <T kind="small" color={p.roseInk}>{error}</T>}
-        </View>
+        <T kind="bodyStrong">Sign in to sync</T>
+        <T kind="small">Keep the same quests, goals and coins on all your devices. No password: we email you a code.</T>
+        {error && <T kind="small" color={p.roseInk}>{error}</T>}
         <Button
-          title={busy ? 'Connecting…' : 'Connect'}
-          icon="sync-outline"
+          title={busy ? 'Connecting…' : 'Continue with email'}
+          icon="mail-outline"
           compact
-          disabled={busy || !repo.trim() || !token.trim()}
+          disabled={busy || !ready}
           onPress={start}
           style={{ alignSelf: 'flex-start' }}
         />
       </Card>
 
-      <DisclosureCard title="How to set it up" summary="A private repo and a token, once" expanded={help} onPress={() => setHelp(!help)}>
-        <View style={{ gap: space.sm }}>
-          <Step n={1}>Create a new private repository on GitHub, for example lifequest-data.</Step>
-          <Step n={2}>Create a fine-grained token. Under Repository access choose Only select repositories and pick that repo.</Step>
-          <Step n={3}>Under Permissions, set Contents to Read and write. Pick an expiry date you are happy with.</Step>
-          <Step n={4}>Paste the repo name and the token here. Do the same on each device.</Step>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <Button title="New repo" icon="open-outline" kind="secondary" compact onPress={() => void Linking.openURL(NEW_REPO_URL)} />
-            <Button title="New token" icon="open-outline" kind="secondary" compact onPress={() => void Linking.openURL(NEW_TOKEN_URL)} />
-          </Row>
-        </View>
-      </DisclosureCard>
-
       <ConfirmDialog
-        visible={choose}
+        visible={!!choose}
         title="Both have data"
-        body="GitHub already has LifeQuest data, and so does this device."
+        body="Your account already has LifeQuest data in the cloud, and so does this device."
         confirmLabel="Combine both"
         onConfirm={() => void connect('merge')}
-        onCancel={() => setChoose(false)}>
+        onCancel={() => {
+          setChoose(undefined);
+          void signOut();
+        }}>
         <View style={{ gap: space.xs, marginTop: space.sm }}>
-          <Button title="Use the GitHub copy" kind="secondary" onPress={() => void connect('adopt')} />
-          <T kind="small">Replaces the quests, goals and coins on this device with the ones on GitHub.</T>
+          <Button title="Use the cloud copy" kind="secondary" onPress={() => void connect('adopt')} />
+          <T kind="small">Replaces the quests, goals and coins on this device with the ones in the cloud.</T>
         </View>
       </ConfirmDialog>
     </>
   );
 }
 
-function Step({ n, children }: { n: number; children: string }) {
-  return (
-    <Row style={{ alignItems: 'flex-start' }}>
-      <T kind="small" style={{ width: 18 }}>{n}.</T>
-      <T kind="small" style={{ flex: 1 }}>{children}</T>
-    </Row>
-  );
-}
-
 function SyncStatus() {
   const p = usePalette();
-  const { status, repo, lastSyncedAt, error, errorCode } = useSync();
-  const [confirm, setConfirm] = useState(false);
+  const { status, account, lastSyncedAt, error, errorCode } = useSync();
+  const { ready, signIn } = useSignIn();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [reauthError, setReauthError] = useState<string>();
   const largeDelete = status === 'error' && errorCode === 'large-delete';
+  const signedOut = status === 'error' && errorCode === 'auth';
   // Re-render each minute so "2 minutes ago" stays true.
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -134,12 +114,25 @@ function SyncStatus() {
       ? `Last synced ${formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}`
       : 'Not synced yet';
 
+  const signInAgain = async () => {
+    setReauthError(undefined);
+    try {
+      const tokens = await signIn();
+      if (!tokens) return;
+      const result = await completeSignIn(tokens);
+      if (result.kind === 'connected') toast(`Syncing as ${who(result.account)}`);
+    } catch (e) {
+      setReauthError(message(e));
+    }
+  };
+
   return (
     <Card>
-      <T kind="bodyStrong">Sync with GitHub</T>
-      <T kind="small">Synced with {repo}</T>
+      <T kind="bodyStrong">Sync across devices</T>
+      <T kind="small">Synced as {who(account)}</T>
       <T kind="meta">{line}</T>
       {status === 'error' && error && <T kind="small" color={p.roseInk}>{error}</T>}
+      {reauthError && <T kind="small" color={p.roseInk}>{reauthError}</T>}
       {largeDelete ? (
         <Row style={{ flexWrap: 'wrap' }}>
           <Button
@@ -153,16 +146,21 @@ function SyncStatus() {
           />
           <Button title="Remove them" kind="tertiary" compact onPress={() => setConfirmRemove(true)} />
         </Row>
+      ) : signedOut ? (
+        <Row style={{ flexWrap: 'wrap' }}>
+          <Button title="Sign in again" icon="mail-outline" compact disabled={!ready} onPress={signInAgain} />
+          <Button title="Sign out" kind="tertiary" compact onPress={() => setConfirmSignOut(true)} />
+        </Row>
       ) : (
         <Row style={{ flexWrap: 'wrap' }}>
           <Button title="Sync now" icon="sync-outline" kind="secondary" compact disabled={status === 'syncing'} onPress={() => void sync.sync()} />
-          <Button title="Disconnect" kind="tertiary" compact onPress={() => setConfirm(true)} />
+          <Button title="Sign out" kind="tertiary" compact onPress={() => setConfirmSignOut(true)} />
         </Row>
       )}
       <ConfirmDialog
         visible={confirmRemove}
         title="Remove these items everywhere?"
-        body="They are removed from this device, from GitHub and, on their next sync, from your other devices. Choose this only if you deleted them on purpose."
+        body="They are removed from this device, from the cloud and, on their next sync, from your other devices. Choose this only if you deleted them on purpose."
         confirmLabel="Remove"
         onConfirm={async () => {
           setConfirmRemove(false);
@@ -172,16 +170,16 @@ function SyncStatus() {
         onCancel={() => setConfirmRemove(false)}
       />
       <ConfirmDialog
-        visible={confirm}
-        title="Stop syncing this device?"
-        body="Your data stays on this device and on GitHub. Changes here won't be saved to GitHub any more."
-        confirmLabel="Disconnect"
+        visible={confirmSignOut}
+        title="Sign out on this device?"
+        body="Your data stays on this device and in the cloud. Changes here won't sync until you sign in again."
+        confirmLabel="Sign out"
         onConfirm={async () => {
-          setConfirm(false);
-          await sync.disconnect();
-          toast('Sync is off on this device');
+          setConfirmSignOut(false);
+          await signOut();
+          toast('Signed out. Sync is off on this device');
         }}
-        onCancel={() => setConfirm(false)}
+        onCancel={() => setConfirmSignOut(false)}
       />
     </Card>
   );

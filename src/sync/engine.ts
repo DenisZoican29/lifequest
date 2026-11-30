@@ -1,10 +1,12 @@
 import { emptySnapshot, type Snapshot } from '../domain/types';
-import { githubStore, parseRepo, repoLabel, SyncError, type RemoteStore, type RepoRef, type SyncErrorCode } from './github';
+import type { Account } from './auth';
 import type { KeyValueStore } from './key-value';
 import { adoptRemote, hasData, isLargeDelete, mergeSnapshots, removedRecords, sameData, shared, toSnapshot } from './merge';
+import { SyncError, type RemoteStore, type SyncErrorCode } from './remote';
 
-export interface SyncConfig extends RepoRef {
-  token: string;
+/** This device's sync connection: the signed-in account (addendum A6). */
+export interface SyncConfig {
+  account: Account;
   connectedAt: string;
 }
 
@@ -12,14 +14,14 @@ export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error';
 
 export interface SyncState {
   status: SyncStatus;
-  /** `owner/repo` while connected. */
-  repo?: string;
+  /** Who this device syncs as, while connected. */
+  account?: Account;
   lastSyncedAt?: string;
   error?: string;
   errorCode?: SyncErrorCode;
 }
 
-/** `merge` keeps everything from both sides; `adopt` replaces this device's data with the GitHub copy. */
+/** `merge` keeps everything from both sides; `adopt` replaces this device's data with the cloud copy. */
 export type ConnectMode = 'merge' | 'adopt';
 
 /** The two answers to a sync that would remove most of the data. */
@@ -52,19 +54,22 @@ export interface SyncDeps {
   /** The data as it is now (only read, to decide whether to ask before connecting). */
   current(): Snapshot;
   onState(state: SyncState): void;
-  /** Short name for commit messages ("iPhone · Safari"). */
+  /** Short device name saved with each copy ("iPhone · Safari"). */
   device: string;
-  remote?: (ref: RepoRef, token: string) => RemoteStore;
+  /** The cloud copy, reached as the signed-in account. */
+  remote: () => RemoteStore;
   now?: () => Date;
 }
 
 const KEY = { config: 'config', base: 'base', last: 'lastSyncedAt' } as const;
 const MAX_ATTEMPTS = 3;
+/** A steady stream of edits still syncs at least this often. */
+const MAX_WAIT_MS = 10_000;
 
 /**
- * Keeps this device and the GitHub copy in step (addendum A5). One sync: read the file, merge it
- * with this device's data (see `merge.ts`), apply the result here, and save it back if it differs.
- * Syncs never overlap; one asked for during another runs right after it.
+ * Keeps this device and the cloud copy in step (addenda A5 and A6). One sync: read the cloud copy,
+ * merge it with this device's data (see `merge.ts`), apply the result here, and save it back if it
+ * differs. Syncs never overlap; one asked for during another runs right after it.
  */
 export class SyncEngine {
   private config?: SyncConfig;
@@ -72,15 +77,12 @@ export class SyncEngine {
   private running?: Promise<void>;
   private again = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private firstPendingAt?: number;
 
   constructor(private readonly deps: SyncDeps) {}
 
   private get now() {
     return (this.deps.now ?? (() => new Date()))();
-  }
-
-  private remote(ref: RepoRef, token: string): RemoteStore {
-    return (this.deps.remote ?? githubStore)(ref, token);
   }
 
   private emit(next: SyncState) {
@@ -92,18 +94,27 @@ export class SyncEngine {
     return !!this.config;
   }
 
+  get account(): Account | undefined {
+    return this.config?.account;
+  }
+
   /** Loads a saved connection and syncs once. */
   async start(): Promise<void> {
-    this.config = await this.deps.storage.get<SyncConfig>(KEY.config);
+    const saved = await this.deps.storage.get<Partial<SyncConfig>>(KEY.config);
+    // A connection saved by GitHub sync (A5) has no account: this device starts signed out, and its
+    // data stays and is uploaded at the next sign-in (A6 §9).
+    if (saved && !saved.account?.userId) {
+      await Promise.all([KEY.config, KEY.base].map((k) => this.deps.storage.remove(k)));
+    }
+    this.config = saved?.account?.userId ? (saved as SyncConfig) : undefined;
     if (!this.config) return this.emit({ status: 'off' });
-    this.emit({ status: 'idle', repo: repoLabel(this.config), lastSyncedAt: await this.deps.storage.get<string>(KEY.last) });
+    this.emit({ status: 'idle', account: this.config.account, lastSyncedAt: await this.deps.storage.get<string>(KEY.last) });
     await this.sync();
   }
 
-  /** Checks the repo and token, and whether both sides already have data, before connecting. */
-  async probe(repoInput: string, token: string): Promise<{ remoteHasData: boolean; localHasData: boolean }> {
-    const ref = this.parse(repoInput, token);
-    const file = await this.remote(ref, token.trim()).read();
+  /** After signing in: whether both sides already have data, to decide whether to ask first. */
+  async probe(): Promise<{ remoteHasData: boolean; localHasData: boolean }> {
+    const file = await this.deps.remote().read();
     return {
       remoteHasData: !!file && hasData(this.decode(file.data)),
       localHasData: hasData(this.deps.current()),
@@ -111,19 +122,18 @@ export class SyncEngine {
   }
 
   /** Saves the connection and runs the first sync. On failure nothing is kept and the error is thrown. */
-  async connect(repoInput: string, token: string, mode: ConnectMode): Promise<void> {
-    const ref = this.parse(repoInput, token);
+  async connect(account: Account, mode: ConnectMode): Promise<void> {
     await this.settle();
-    const config: SyncConfig = { ...ref, token: token.trim(), connectedAt: this.now.toISOString() };
+    const config: SyncConfig = { account, connectedAt: this.now.toISOString() };
     await this.deps.storage.remove(KEY.base);
     this.config = config;
-    // Quiet: the status stays "off" until the first sync worked, so the form keeps its input and error.
+    // Quiet: the status stays "off" until the first sync worked, so the sign-in card keeps its error.
     const first = this.once(mode, true);
     this.running = first.catch(() => undefined).finally(() => (this.running = undefined));
     try {
       await first;
       await this.deps.storage.set(KEY.config, config);
-      this.emit({ status: 'idle', repo: repoLabel(ref), lastSyncedAt: await this.deps.storage.get<string>(KEY.last) });
+      this.emit({ status: 'idle', account, lastSyncedAt: await this.deps.storage.get<string>(KEY.last) });
     } catch (e) {
       this.config = undefined;
       await this.deps.storage.remove(KEY.base);
@@ -131,23 +141,46 @@ export class SyncEngine {
     }
   }
 
+  /** Stops syncing on this device. Its data and the cloud copy both stay. */
   async disconnect(): Promise<void> {
     clearTimeout(this.timer);
+    this.firstPendingAt = undefined;
+    await this.settle();
     this.config = undefined;
     await Promise.all([KEY.config, KEY.base, KEY.last].map((k) => this.deps.storage.remove(k)));
     this.emit({ status: 'off' });
   }
 
-  /** Syncs a little after a local change, so a burst of edits becomes one save. */
+  /** Deletes the cloud copy and its history, then stops syncing (FR-S7). This device's data stays. */
+  async deleteCloudData(): Promise<void> {
+    await this.settle();
+    await this.deps.remote().remove();
+    await this.disconnect();
+  }
+
+  /**
+   * Syncs a little after a local change, so a burst of edits becomes one save. Edits that keep
+   * coming still sync at least every `MAX_WAIT_MS`.
+   */
   schedule(delayMs = 2000): void {
     if (!this.config) return;
+    const now = Date.now();
+    this.firstPendingAt ??= now;
+    const wait = Math.max(0, Math.min(delayMs, this.firstPendingAt + MAX_WAIT_MS - now));
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.sync(), delayMs);
+    this.timer = setTimeout(() => void this.sync(), wait);
+  }
+
+  /** Whether a local change is waiting to be synced. */
+  get pending(): boolean {
+    return this.firstPendingAt !== undefined;
   }
 
   /** Syncs now. Errors end up in the state (shown in Settings), never thrown. */
   sync(): Promise<void> {
     if (!this.config) return Promise.resolve();
+    clearTimeout(this.timer);
+    this.firstPendingAt = undefined;
     if (this.running) {
       this.again = true;
       return this.running;
@@ -184,13 +217,6 @@ export class SyncEngine {
     while (this.running) await this.running.catch(() => undefined);
   }
 
-  private parse(repoInput: string, token: string): RepoRef {
-    const ref = parseRepo(repoInput);
-    if (!ref) throw new SyncError('invalid', 'Enter the repo as owner/name, for example sam/lifequest-data.');
-    if (!token.trim()) throw new SyncError('invalid', 'Paste the access token.');
-    return ref;
-  }
-
   private fail(e: unknown) {
     const err = e instanceof SyncError ? e : new SyncError('server', 'Sync failed. It will try again later.');
     if (!(e instanceof SyncError)) console.error('[LifeQuest] sync failed', e);
@@ -199,22 +225,22 @@ export class SyncEngine {
 
   private decode(data: unknown): Snapshot {
     const file = data as Partial<SyncFile> | null;
-    if (!file || file.format !== FORMAT) throw new SyncError('invalid', "lifequest.json in this repo isn't LifeQuest sync data.");
+    if (!file || file.format !== FORMAT) throw new SyncError('invalid', "The cloud copy isn't LifeQuest sync data.");
     if (typeof file.version !== 'number' || file.version > VERSION) {
-      throw new SyncError('invalid', 'The data on GitHub was saved by a newer version of LifeQuest. Update the app on this device.');
+      throw new SyncError('invalid', 'The cloud copy was saved by a newer version of LifeQuest. Update the app on this device.');
     }
     try {
       return toSnapshot(file.data);
     } catch {
-      throw new SyncError('invalid', "lifequest.json in this repo isn't LifeQuest sync data.");
+      throw new SyncError('invalid', "The cloud copy isn't LifeQuest sync data.");
     }
   }
 
   private async once(mode: Mode, quiet = false, allowLargeDelete = false): Promise<void> {
     const config = this.config;
     if (!config) return;
-    const store = this.remote(config, config.token);
-    if (!quiet) this.emit({ ...this.state, status: 'syncing', repo: repoLabel(config) });
+    const store = this.deps.remote();
+    if (!quiet) this.emit({ ...this.state, status: 'syncing', account: config.account });
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const file = await store.read();
@@ -261,7 +287,7 @@ export class SyncEngine {
         const carried = allowLargeDelete ? savedAt : confirmedAt;
         if (carried) out.largeRemovalConfirmedAt = carried;
         try {
-          await store.write(out, file?.sha, `Sync from ${this.deps.device}`);
+          await store.write(out, file?.version);
         } catch (e) {
           // Another device saved in between: read its version and merge again.
           if (e instanceof SyncError && e.code === 'conflict') continue;
@@ -272,7 +298,7 @@ export class SyncEngine {
       const at = this.now.toISOString();
       await this.deps.storage.set(KEY.base, shared(merged));
       await this.deps.storage.set(KEY.last, at);
-      if (!quiet) this.emit({ status: 'idle', repo: repoLabel(config), lastSyncedAt: at });
+      if (!quiet) this.emit({ status: 'idle', account: config.account, lastSyncedAt: at });
       return;
     }
     throw new SyncError('conflict', 'Another device kept saving at the same time. Sync will try again shortly.');

@@ -1,5 +1,6 @@
 import { Lato_400Regular, Lato_700Bold, Lato_900Black } from '@expo-google-fonts/lato';
 import { useFonts } from 'expo-font';
+import { maybeCompleteAuthSession } from 'expo-web-browser';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
@@ -9,6 +10,10 @@ import { startSync } from '@/state/sync';
 import { Button, T } from '@/ui/components';
 import { font, SHELL_WIDTH, useIsDark, usePalette } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
+
+// Web sign-in opens a popup that comes back to the site root; this hands the result to the page
+// that opened it and closes the popup (A6 §3). Does nothing anywhere else.
+maybeCompleteAuthSession();
 
 /** Desktop browser POC: centre a phone-width app shell (design spec §12). */
 function Shell({ children }: { children: ReactNode }) {

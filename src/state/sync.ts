@@ -1,15 +1,19 @@
+import { refreshAsync } from 'expo-auth-session';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
-import { SyncEngine, type SyncState } from '@/sync/engine';
+import { CLOUD, DISCOVERY } from '@/config';
+import { Auth, type Account, type Tokens } from '@/sync/auth';
+import { azureStore } from '@/sync/azure';
+import { SyncEngine, type ConnectMode, type SyncState } from '@/sync/engine';
 import { createSyncStorage } from '@/sync/sync-storage';
 
 import { onLocalChange, useStore } from './store';
 
-/** Sync status for the UI (Settings). */
+/** Sync status for the UI (Settings, onboarding). */
 export const useSync = create<SyncState>(() => ({ status: 'off' }));
 
-/** "iPhone · Safari", "Windows · Chrome": names the device in GitHub's history. */
+/** "iPhone · Safari", "Windows · Chrome": saved with each cloud copy. */
 function deviceName(): string {
   if (Platform.OS !== 'web') return Platform.OS === 'ios' ? 'iPhone app' : 'Android app';
   const ua = globalThis.navigator?.userAgent ?? '';
@@ -20,15 +24,74 @@ function deviceName(): string {
   return browser ? `${os} · ${browser}` : os;
 }
 
+const storage = createSyncStorage();
+
+/** The signed-in session; tokens stay on this device (addendum A6 §3). */
+export const auth = new Auth(storage, (refreshToken) =>
+  refreshAsync({ clientId: CLOUD.clientId, refreshToken, scopes: [...CLOUD.scopes] }, DISCOVERY),
+);
+
 export const sync = new SyncEngine({
-  storage: createSyncStorage(),
+  storage,
   transact: (change) => useStore.getState().transact(change),
   current: () => useStore.getState().snapshot,
   onState: (state) => useSync.setState(state, true),
   device: deviceName(),
+  remote: () => azureStore(() => auth.getAccessToken()),
 });
 
-/** While the app is open and visible, check GitHub this often for changes from other devices. */
+export type SignInResult =
+  | { kind: 'connected'; account: Account }
+  /** Both this device and the cloud have data: ask "Combine both" or "Use the cloud copy" (FR-S2). */
+  | { kind: 'choose'; account: Account };
+
+/**
+ * After the sign-in page returns: stores the tokens, then connects this device. Signing in again as
+ * the same account (FR-S5) just resumes syncing. On failure the sign-in is dropped and the error
+ * thrown, so the card can show it and offer to try again.
+ */
+export async function completeSignIn(tokens: Tokens): Promise<SignInResult> {
+  const account = await auth.signIn(tokens);
+  try {
+    const current = sync.account;
+    if (current?.userId === account.userId) {
+      await sync.sync();
+      return { kind: 'connected', account };
+    }
+    if (current) await sync.disconnect();
+    const { remoteHasData, localHasData } = await sync.probe();
+    if (remoteHasData && localHasData) return { kind: 'choose', account };
+    await sync.connect(account, 'merge');
+    return { kind: 'connected', account };
+  } catch (e) {
+    if (!sync.connected) await auth.signOut();
+    throw e;
+  }
+}
+
+/** The answer to FR-S2's question. */
+export async function finishConnect(account: Account, mode: ConnectMode): Promise<void> {
+  try {
+    await sync.connect(account, mode);
+  } catch (e) {
+    await auth.signOut();
+    throw e;
+  }
+}
+
+/** Stops syncing and forgets the sign-in. Data stays on this device and in the cloud (FR-S4). */
+export async function signOut(): Promise<void> {
+  await sync.disconnect();
+  await auth.signOut();
+}
+
+/** Deletes the cloud copy and its history, then signs out. This device's data stays (FR-S7). */
+export async function deleteCloudData(): Promise<void> {
+  await sync.deleteCloudData();
+  await auth.signOut();
+}
+
+/** While the app is open and visible, check this often for changes from other devices. */
 const POLL_MS = 2 * 60_000;
 let started = false;
 
@@ -40,12 +103,15 @@ export function startSync() {
   void sync.start();
 
   const visible = () => (Platform.OS === 'web' ? globalThis.document?.visibilityState !== 'hidden' : AppState.currentState === 'active');
-  // Coming back to the app (another tab, the home screen) picks up what other devices saved.
+  // Leaving the app saves a change still waiting for its sync, instead of on the next open.
+  const flush = () => sync.pending && void sync.sync();
   if (Platform.OS === 'web') {
-    globalThis.document?.addEventListener('visibilitychange', () => visible() && void sync.sync());
+    // Coming back (another tab, the home screen) picks up what other devices saved.
+    globalThis.document?.addEventListener('visibilitychange', () => (visible() ? void sync.sync() : flush()));
+    globalThis.addEventListener?.('pagehide', flush);
     globalThis.addEventListener?.('online', () => void sync.sync());
   } else {
-    AppState.addEventListener('change', (s) => s === 'active' && void sync.sync());
+    AppState.addEventListener('change', (s) => (s === 'active' ? void sync.sync() : flush()));
   }
   setInterval(() => visible() && void sync.sync(), POLL_MS);
 }

@@ -7,13 +7,13 @@ import { coinBalance } from '../src/domain/economy';
 import type { ChangeSet, Snapshot } from '../src/domain/types';
 import { emptySnapshot } from '../src/domain/types';
 import { SyncEngine, type SyncState } from '../src/sync/engine';
-import { parseRepo, SyncError, type RemoteFile, type RemoteStore } from '../src/sync/github';
+import { SyncError, type RemoteFile, type RemoteStore } from '../src/sync/remote';
 import { MemoryKeyValue } from '../src/sync/key-value';
 import { diffSnapshots, mergeSnapshots } from '../src/sync/merge';
 import { BASE } from './helpers';
 
-/** GitHub stand-in: one file, and a write with a stale sha is refused like the real API. */
-class FakeGitHub {
+/** Cloud stand-in: one copy, and a save with a stale version is refused like the real API. */
+class FakeCloud {
   file?: RemoteFile;
   writes = 0;
   private n = 0;
@@ -22,14 +22,17 @@ class FakeGitHub {
   store(): RemoteStore {
     return {
       read: async () => (this.file ? structuredClone(this.file) : null),
-      write: async (data, sha) => {
+      write: async (data, version) => {
         const before = this.beforeWrite;
         this.beforeWrite = undefined;
         await before?.();
-        if (sha !== this.file?.sha) throw new SyncError('conflict', 'stale');
+        if (version !== this.file?.version) throw new SyncError('conflict', 'stale');
         this.writes++;
-        this.file = { sha: `sha-${++this.n}`, data: structuredClone(data) };
-        return this.file.sha;
+        this.file = { version: `v-${++this.n}`, data: structuredClone(data) };
+        return this.file.version;
+      },
+      remove: async () => {
+        this.file = undefined;
       },
     };
   }
@@ -37,9 +40,10 @@ class FakeGitHub {
 
 let minutes = 0;
 /** Each step moves the clock on a minute, so "newer edit wins" has something to compare. */
+const ME = { userId: 'user-1', email: 'me@example.com' };
 const tickingClock = (s: Snapshot): Clock => createClock(s.settings.dayOffset, () => new Date(BASE().getTime() + ++minutes * 60_000));
 
-function device(gh: FakeGitHub, name: string) {
+function device(gh: FakeCloud, name: string) {
   let s: Snapshot = emptySnapshot();
   const states: SyncState[] = [];
   const engine = new SyncEngine({
@@ -78,23 +82,17 @@ const logQuest = (d: Device, id: string) =>
   d.run((s, c) => completeOccurrence(s, c, s.occurrences.find((o) => o.taskDefinitionId === id && o.status === 'open')!.id));
 
 async function pair() {
-  const gh = new FakeGitHub();
+  const gh = new FakeCloud();
   const phone = device(gh, 'iPhone');
   const laptop = device(gh, 'Windows');
   // Real devices finish onboarding before they sync.
   for (const d of [phone, laptop]) d.run((s, c) => completeOnboarding(s, c, [], 30));
-  await phone.engine.connect('me/lifequest-data', 'token', 'merge');
-  await laptop.engine.connect('me/lifequest-data', 'token', 'merge');
+  await phone.engine.connect(ME, 'merge');
+  await laptop.engine.connect(ME, 'merge');
   return { gh, phone, laptop };
 }
 
 describe('sync', () => {
-  it('reads the repo from owner/name or a GitHub link', () => {
-    expect(parseRepo('sam/lifequest-data')).toEqual({ owner: 'sam', repo: 'lifequest-data' });
-    expect(parseRepo('https://github.com/sam/lifequest-data.git/')).toEqual({ owner: 'sam', repo: 'lifequest-data' });
-    expect(parseRepo('lifequest-data')).toBeUndefined();
-  });
-
   it('a quest added on one device shows up on the other', async () => {
     const { phone, laptop } = await pair();
     addQuest(phone, 'Read 20 minutes');
@@ -103,21 +101,21 @@ describe('sync', () => {
     expect(laptop.titles()).toEqual(['Read 20 minutes']);
   });
 
-  it('connecting a device that already has data combines both, or takes the GitHub copy', async () => {
-    const gh = new FakeGitHub();
+  it('connecting a device that already has data combines both, or takes the cloud copy', async () => {
+    const gh = new FakeCloud();
     const laptop = device(gh, 'Windows');
     addQuest(laptop, 'Laptop quest');
-    await laptop.engine.connect('me/data', 't', 'merge');
+    await laptop.engine.connect(ME, 'merge');
 
     const phone = device(gh, 'iPhone');
     addQuest(phone, 'Phone quest');
-    expect(await phone.engine.probe('me/data', 't')).toEqual({ remoteHasData: true, localHasData: true });
-    await phone.engine.connect('me/data', 't', 'merge');
+    expect(await phone.engine.probe()).toEqual({ remoteHasData: true, localHasData: true });
+    await phone.engine.connect(ME, 'merge');
     expect(phone.titles()).toEqual(['Laptop quest', 'Phone quest']);
 
     const tablet = device(gh, 'iPad');
     addQuest(tablet, 'Tablet test quest');
-    await tablet.engine.connect('me/data', 't', 'adopt');
+    await tablet.engine.connect(ME, 'adopt');
     expect(tablet.titles()).toEqual(['Laptop quest', 'Phone quest']);
   });
 
@@ -226,7 +224,7 @@ describe('sync', () => {
     expect(laptop.titles()).toEqual(['From laptop', 'From phone']);
   });
 
-  it('nothing is saved to GitHub when nothing changed', async () => {
+  it('nothing is saved to the cloud when nothing changed', async () => {
     const { gh, phone } = await pair();
     const writes = gh.writes;
     await phone.engine.sync();
@@ -238,7 +236,7 @@ describe('sync', () => {
     const { gh, phone, laptop } = await pair();
     addQuest(laptop, 'Laptop');
     await laptop.engine.sync();
-    // The phone adds a quest after reading GitHub but before its merge is applied.
+    // The phone adds a quest after reading the cloud copy but before its merge is applied.
     const read = gh.store().read;
     let added = false;
     phone.engine['deps'].remote = () => ({
@@ -270,20 +268,20 @@ describe('sync', () => {
     expect(phone.s.settings.dayOffset).toBe(0);
   });
 
-  it('a bad token or a missing repo leaves the device unconnected', async () => {
-    const gh = new FakeGitHub();
+  it('a sign-in the cloud refuses leaves the device unconnected', async () => {
+    const gh = new FakeCloud();
     const d = device(gh, 'x');
-    d.engine['deps'].remote = () => ({ read: async () => { throw new SyncError('auth', 'bad token'); }, write: async () => '' });
-    await expect(d.engine.connect('me/data', 'nope', 'merge')).rejects.toThrow('bad token');
+    d.engine['deps'].remote = () => ({ read: async () => { throw new SyncError('auth', 'bad token'); }, write: async () => '', remove: async () => {} });
+    await expect(d.engine.connect(ME, 'merge')).rejects.toThrow('bad token');
     expect(d.engine.connected).toBe(false);
-    // Never left "off", so the connect form keeps what was typed and shows the error.
+    // Never left "off", so the sign-in card stays and shows the error.
     expect(d.states.every((st) => st.status === 'off')).toBe(true);
   });
 
   it('a sync error is shown, and the next sync recovers', async () => {
     const { gh, phone } = await pair();
     const real = phone.engine['deps'].remote!;
-    phone.engine['deps'].remote = () => ({ read: async () => { throw new SyncError('network', 'offline'); }, write: async () => '' });
+    phone.engine['deps'].remote = () => ({ read: async () => { throw new SyncError('network', 'offline'); }, write: async () => '', remove: async () => {} });
     addQuest(phone, 'Offline quest');
     await phone.engine.sync();
     expect(phone.states.at(-1)).toMatchObject({ status: 'error', error: 'offline' });
@@ -294,7 +292,7 @@ describe('sync', () => {
   });
 
   describe('data-loss guards', () => {
-    const cloudTitles = (gh: FakeGitHub) => (gh.file!.data as { data: Snapshot }).data.tasks.map((t) => t.title).sort();
+    const cloudTitles = (gh: FakeCloud) => (gh.file!.data as { data: Snapshot }).data.tasks.map((t) => t.title).sort();
     const twelve = Array.from({ length: 12 }, (_, i) => `Quest ${String(i + 1).padStart(2, '0')}`);
 
     async function synced() {
@@ -361,7 +359,7 @@ describe('sync', () => {
     it('also protects this device when the cloud copy lost most of its data', async () => {
       const { gh, phone } = await synced();
       const file = gh.file!.data as { data: Snapshot };
-      gh.file = { sha: 'sha-damaged', data: { ...file, data: { ...emptySnapshot(), settings: file.data.settings } } };
+      gh.file = { version: 'v-damaged', data: { ...file, data: { ...emptySnapshot(), settings: file.data.settings } } };
       await phone.engine.sync();
       expect(phone.states.at(-1)?.errorCode).toBe('large-delete');
       expect(phone.titles()).toEqual(twelve);
@@ -382,7 +380,7 @@ describe('sync', () => {
   });
 
   it('merging is a no-op when nothing changed anywhere', () => {
-    const d = device(new FakeGitHub(), 'x');
+    const d = device(new FakeCloud(), 'x');
     addQuest(d, 'A');
     expect(mergeSnapshots(d.s, d.s, d.s)).toEqual(d.s);
   });
