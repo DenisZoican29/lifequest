@@ -22,15 +22,16 @@ export function SyncCard() {
 
 function SignInCard() {
   const p = usePalette();
-  const { ready, signIn } = useSignIn({ chooseAccount: true });
+  const existing = useSignIn('sign-in');
+  const create = useSignIn('create');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [choose, setChoose] = useState<Account>();
 
-  const start = async () => {
+  const start = async (page: typeof existing) => {
     setError(undefined);
     try {
-      const tokens = await signIn();
+      const tokens = await page.signIn();
       if (!tokens) return;
       setBusy(true);
       const result = await completeSignIn(tokens);
@@ -67,8 +68,17 @@ function SignInCard() {
           title={busy ? 'Connecting…' : 'Continue with email'}
           icon="mail-outline"
           compact
-          disabled={busy || !ready}
-          onPress={start}
+          disabled={busy || !existing.ready}
+          onPress={() => void start(existing)}
+          style={{ alignSelf: 'flex-start' }}
+        />
+        {/* The sign-in service keeps signing in and creating an account apart; this opens the latter. */}
+        <Button
+          title="New here? Create an account"
+          kind="tertiary"
+          compact
+          disabled={busy || !create.ready}
+          onPress={() => void start(create)}
           style={{ alignSelf: 'flex-start' }}
         />
       </Card>
@@ -95,7 +105,7 @@ function SignInCard() {
 function SyncStatus() {
   const p = usePalette();
   const { status, account, lastSyncedAt, error, errorCode } = useSync();
-  const { ready, signIn } = useSignIn();
+  const { ready, signIn } = useSignIn('resume');
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [reauthError, setReauthError] = useState<string>();

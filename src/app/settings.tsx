@@ -5,7 +5,7 @@ import { setBaseAllowance, setOffers, setSelectedApps, setTheme } from '@/domain
 import type { ThemePreference } from '@/domain/types';
 import { enabledApps } from '@/domain/economy';
 import { storageIsDurable, useStore } from '@/state/store';
-import { deleteCloudData, signOut, useSync } from '@/state/sync';
+import { deleteAllData, useSync } from '@/state/sync';
 import { SyncError } from '@/sync/remote';
 import { AppPicker, type PickedApp } from '@/ui/app-picker';
 import { Button, Card, ConfirmDialog, Field, Row, Screen, SectionLabel, Segmented, DemoBanner, T } from '@/ui/components';
@@ -21,7 +21,6 @@ export default function Settings() {
   const [apps, setApps] = useState<PickedApp[]>(enabledApps(s.apps).map((a) => ({ appRef: a.appRef, label: a.label })));
   const [offers, setOffersDraft] = useState(s.settings.offers.map((o) => ({ ...o, minutes: String(o.minutes), coins: String(o.coins) })));
   const [confirmErase, setConfirmErase] = useState(false);
-  const [confirmDeleteCloud, setConfirmDeleteCloud] = useState(false);
   const synced = useSync((st) => st.status !== 'off');
 
   const known = s.apps.map((a) => ({ appRef: a.appRef, label: a.label }));
@@ -109,42 +108,23 @@ export default function Settings() {
         </T>
         <T kind="small">Each side quest has a deadline warning (1 day before unless you change it, e.g. 2 weeks for an oil change). The warning icon appears on Today and Quests from then on. Push notifications come with the phone app.</T>
       </Card>
-      <Button title="Erase all data" kind="danger" icon="trash-outline" onPress={() => setConfirmErase(true)} />
-      {synced && (
-        <Button title="Delete my cloud data" kind="danger" icon="cloud-offline-outline" onPress={() => setConfirmDeleteCloud(true)} />
-      )}
+      <Button title="Delete all data" kind="danger" icon="trash-outline" onPress={() => setConfirmErase(true)} />
 
       <ConfirmDialog
         visible={confirmErase}
-        title="Erase everything?"
+        title="Delete all data?"
         body={synced
-          ? 'Goals, quests, coins, purchases and usage will be deleted from this device, and it signs out. The copy in the cloud stays.'
-          : 'Goals, quests, coins, purchases and usage will be permanently deleted from this browser.'}
-        confirmLabel="Erase"
+          ? 'Goals, quests, coins, purchases and usage are deleted from this device and from the cloud, including its backups, and this device signs out. This can\'t be undone. Other devices that are still signed in keep their own copy and would upload it again, so sign out there first.'
+          : 'Goals, quests, coins, purchases and usage are permanently deleted from this device. This can\'t be undone.'}
+        confirmLabel="Delete everything"
         kind="danger"
         onCancel={() => setConfirmErase(false)}
         onConfirm={async () => {
           setConfirmErase(false);
-          // Sign out first, so the erase stays on this device instead of syncing to every device (FR-S6).
-          await signOut();
-          await useStore.getState().eraseAll(); // route guard returns to onboarding
-        }}
-      />
-
-      <ConfirmDialog
-        visible={confirmDeleteCloud}
-        title="Delete your cloud data?"
-        body="The copy in the cloud and its backups are deleted, and this device signs out. Your data on this device stays. Other devices that are still signed in will upload their copy again on their next sync, so sign out there first if the cloud should stay empty."
-        confirmLabel="Delete"
-        kind="danger"
-        onCancel={() => setConfirmDeleteCloud(false)}
-        onConfirm={async () => {
-          setConfirmDeleteCloud(false);
           try {
-            await deleteCloudData();
-            toast('Cloud data deleted. You are signed out');
+            await deleteAllData(); // route guard returns to onboarding
           } catch (e) {
-            toast(e instanceof SyncError ? e.message : "Couldn't delete the cloud data. Try again.", 'error');
+            toast(e instanceof SyncError ? `Nothing was deleted. ${e.message}` : "Nothing was deleted. Try again.", 'error');
           }
         }}
       />

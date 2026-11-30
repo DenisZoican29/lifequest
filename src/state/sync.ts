@@ -85,10 +85,16 @@ export async function signOut(): Promise<void> {
   await auth.signOut();
 }
 
-/** Deletes the cloud copy and its history, then signs out. This device's data stays (FR-S7). */
-export async function deleteCloudData(): Promise<void> {
-  await sync.deleteCloudData();
+/**
+ * "Delete all data" (FR-S6): when signed in, deletes the cloud copy and its history first and signs
+ * out, then erases this device. If the cloud can't be reached nothing is erased and the error is
+ * thrown, so the data is never left half deleted.
+ */
+export async function deleteAllData(): Promise<void> {
+  if (sync.connected) await sync.deleteCloudData();
+  else await sync.disconnect();
   await auth.signOut();
+  await useStore.getState().eraseAll();
 }
 
 /** While the app is open and visible, check this often for changes from other devices. */

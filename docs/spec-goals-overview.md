@@ -72,6 +72,7 @@ The island gives the overview a recognizable LifeQuest look. Today, the grid lin
 ### Icon picker in New goal and Edit goal
 
 - Place an optional **Goal icon** field below the goal name. Open a compact picker of labeled presets, such as Strength (dumbbell), Language (speech bubble), Reading (book), and Running (shoe). Show the current choice and offer **Use initials** to clear it.
+- *(1 Dec 2026)* The picker is a **dropdown**: a select-style field showing the current mark and name with a chevron. Opening it lists **Initials (XY)** first, then the 16 presets, one row each with its icon, name and a check on the current choice. The list scrolls (at most 300 pt tall) and closes when an option is picked.
 - Save the optional icon with the goal. Linked quests contribute completions to that goal and use the goal's identity on the map.
 - Existing goals, cleared choices and unknown icon values use up to two initials from the goal name. If the name has no usable initials, use a generic goal icon. Reuse the same mark on the map and in the list. Keep accessible labels based on the full goal name and share, so similar or repeated icons still work.
 

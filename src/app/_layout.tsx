@@ -99,6 +99,8 @@ export default function RootLayout() {
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" options={{ headerShown: false, title: 'Welcome' }} />
           </Stack.Protected>
+          {/* iPhone/Android sign-in return (lifequest://auth): reachable during onboarding too. */}
+          <Stack.Screen name="auth" options={{ headerShown: false, animation: 'none' }} />
         </Stack>
         <ToastHost />
       </Shell>

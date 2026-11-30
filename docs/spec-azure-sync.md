@@ -41,8 +41,8 @@ Azure Cosmos DB  (one JSON document per user)
 | FR-S3 | Onboarding's **I use LifeQuest on another device** shows the same sign-in. Once the cloud data arrives, onboarding is skipped. |
 | FR-S4 | When signed in, Settings shows "Synced as name@example.com", "Last synced … ago" or "Syncing…", **Sync now** and **Sign out**. Sign out keeps the data on this device and in the cloud. |
 | FR-S5 | If the sign-in expires, sync pauses and Settings shows **Sign in again** in rose. Changes stay on the device and sync after signing in. |
-| FR-S6 | **Erase all data** signs out first, so the erase stays on this device. The cloud copy is kept. |
-| FR-S7 | A new **Delete my cloud data** action (with a confirm step) deletes this account's cloud copy and history, then signs out. This device's data stays. |
+| FR-S6 | One **Delete all data** button (changed 1 Dec 2026, replacing *Erase all data* and *Delete my cloud data*). When signed in it deletes the cloud copy and its history first, signs out, then erases this device. If the cloud can't be reached nothing is deleted and an error says so. When signed out it erases this device only. Other devices still signed in keep their own copy and would upload it again, and the confirm step says so. |
+| FR-S7 | *(Merged into FR-S6.)* There is no separate cloud-only delete. The sign-in account itself (email and name in the sign-in tenant) is not deleted by the app. |
 
 - Sign-in uses `expo-auth-session` (OpenID Connect, authorization code flow with PKCE), which works the same on web, iPhone and Android. There is no client secret.
 - Tokens are stored only on the device, in the device-only sync storage (`lifequest-sync`), like A5's token. They are never part of the synced data.
@@ -56,7 +56,8 @@ Azure Cosmos DB  (one JSON document per user)
 
 - The app uses the **ID token** only to show who is signed in (email, name). Only the **access token** is sent to the API.
 - **Continue with email** always opens the sign-in page (`prompt=login`), even if the sign-in service still remembers someone in this browser, so a first sign-in never quietly connects the wrong account. **Sign in again** (FR-S5) leaves it off and reuses the remembered session when there is one.
-- The sign-in service keeps signing in and creating an account apart: a new email gets "We couldn't find an account" and has to choose **Create one** on that page. A hint in the app, or opening the sign-up page directly, is a possible improvement.
+- The sign-in service keeps signing in and creating an account apart (a new email on the sign-in page gets "We couldn't find an account"). So the card also has **New here? Create an account**, which opens the service's "Create account" page directly (`prompt=create`).
+- **iPhone and Android:** the sign-in opens in the system sign-in sheet and returns to `lifequest://auth`, registered under the app registration's **mobile** platform (90-day refresh tokens). The `src/app/auth.tsx` route is invisible and only steps back, in case Expo Router also opens that link as a page. Testing it needs a development build on a device; Expo Go can't handle the redirect.
 - On the web the sign-in opens in a popup. It returns to the site root, where `maybeCompleteAuthSession()` (top of `src/app/_layout.tsx`) hands the result back and closes the popup.
 - **How long sign-in lasts:**
 
@@ -128,7 +129,7 @@ All created with the Azure CLI and Microsoft Graph between 25 Nov and 1 Dec 2026
 | App registration | `LifeQuest` (in the tenant) | Client ID `3612bcfa-f5ad-4ea7-9837-2fb25ef0b6ce`. Single-page app platform, access tokens v2, `email` added to the ID token. Exposes `api://3612bcfa-…/data.readwrite`. Admin consent is granted tenant-wide for `openid offline_access email profile` and `data.readwrite`, so users never see a consent screen. |
 | User flow | "LifeQuest sign-up and sign-in" | Sign-up allowed. Sign-in method: **email one-time code** only. On first sign-up it collects email (verified) and an optional name. Linked to the `LifeQuest` app. |
 
-Redirect URIs (single-page app platform): `https://deniszoican29.github.io/lifequest/`, `http://localhost:8081/`, `http://127.0.0.1:8081/`. The iPhone and Android apps will add their native scheme under the **mobile** platform later, which gives them the 90-day refresh tokens (§3).
+Redirect URIs: single-page app platform `https://deniszoican29.github.io/lifequest/`, `http://localhost:8081/`, `http://127.0.0.1:8081/`; mobile platform `lifequest://auth` (added 1 Dec 2026), which gives the iPhone and Android apps 90-day refresh tokens (§3).
 
 **Not set up yet:** Google sign-in. It needs an OAuth client in Google Cloud Console, then Google added as a sign-in method in the tenant and in the user flow. The Azure CLI's Graph permissions can't add sign-in methods, so that step is done in the Entra admin center.
 

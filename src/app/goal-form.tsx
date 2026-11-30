@@ -1,17 +1,17 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { createGoal, updateGoal, type GoalInput } from '@/domain/commands';
 import { useStore, useToday } from '@/state/store';
 import { goalInitials } from '@/domain/goal-mark';
 import { GOAL_COLOR_COUNT, goalSlots } from '@/domain/goal-share';
 import type { Goal } from '@/domain/types';
-import { Button, Card, Chip, Field, FormFooter, Ionicons, Row, Screen, T } from '@/ui/components';
+import { Button, Card, Field, FormFooter, Ionicons, Screen, T } from '@/ui/components';
 import { goalColor } from '@/ui/goal-charts';
 import { CalendarDateField } from '@/ui/date-field';
 import { GOAL_ICONS, goalIconPreset, GoalMark } from '@/ui/goal-mark';
-import { font, radius, space, usePalette } from '@/ui/theme';
+import { font, radius, softShadow, space, TOUCH, usePalette } from '@/ui/theme';
 import { celebrate, toast } from '@/ui/toast';
 
 /** An end goal: what you want to reach, why, and by when. Quests linked to it drive its status. */
@@ -85,15 +85,21 @@ export default function GoalForm() {
 }
 
 /**
- * Optional goal icon (addendum A3 §6): shows the current mark, opens a compact grid of labelled
- * presets, and **Use initials** clears it. The mark is what the goal shows on the overview map.
+ * Optional goal icon (addendum A3 §6): a dropdown. The field shows the current mark; opening it
+ * lists **Use initials** and every preset, each with its icon. The mark is what the goal shows on
+ * the overview map.
  */
 function IconPicker({ title, value, onChange, ring }: { title: string; value?: string; onChange: (v: string | undefined) => void; ring: string }) {
   const p = usePalette();
   const [open, setOpen] = useState(false);
   const preset = goalIconPreset(value);
   const initials = goalInitials(title);
-  const current = preset ? preset.label : initials ? `Initials (${initials})` : 'Goal flag';
+  const initialsLabel = initials ? `Initials (${initials})` : 'Goal flag';
+  const current = preset ? preset.label : initialsLabel;
+  const choose = (v: string | undefined) => {
+    onChange(v);
+    setOpen(false);
+  };
   return (
     <View style={{ gap: 6, marginBottom: space.md }}>
       <T kind="small" color={p.ink} style={{ fontFamily: font.bold }}>
@@ -101,55 +107,89 @@ function IconPicker({ title, value, onChange, ring }: { title: string; value?: s
       </T>
       <Pressable
         onPress={() => setOpen((o) => !o)}
-        accessibilityRole="button"
+        accessibilityRole="combobox"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Goal icon: ${current}. ${open ? 'Close the icon list' : 'Change'}`}
+        accessibilityLabel={`Goal icon: ${current}`}
+        accessibilityHint={open ? 'Closes the icon list' : 'Opens the icon list'}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.md,
-          padding: space.md,
+          paddingVertical: space.sm,
+          paddingHorizontal: space.md,
           borderRadius: radius.md,
+          borderBottomLeftRadius: open ? 0 : radius.md,
+          borderBottomRightRadius: open ? 0 : radius.md,
           borderWidth: 1,
-          borderColor: p.border,
+          borderColor: open ? p.forest : p.border,
           backgroundColor: p.surface,
           opacity: pressed ? 0.8 : 1,
         })}>
-        <GoalMark goal={{ title: title || '?', icon: value }} size={40} ring={ring} />
+        <GoalMark goal={{ title: title || '?', icon: value }} size={36} ring={ring} />
         <View style={{ flex: 1, gap: 2 }}>
           <T kind="bodyStrong">{current}</T>
           <T kind="meta">Shown for this goal on your goals map.</T>
         </View>
-        <T kind="small" color={p.forest} style={{ fontFamily: font.bold }}>
-          {open ? 'Done' : 'Change'}
-        </T>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={p.muted} aria-hidden />
       </Pressable>
       {open && (
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Chip
-            label="Use initials"
-            icon="text-outline"
-            selected={!preset}
-            onPress={() => {
-              onChange(undefined);
-              setOpen(false);
-            }}
-          />
-          {GOAL_ICONS.map((x) => (
-            <Chip
-              key={x.key}
-              label={x.label}
-              icon={x.icon}
-              selected={value === x.key}
-              onPress={() => {
-                onChange(x.key);
-                setOpen(false);
-              }}
+        <View
+          accessibilityRole="list"
+          style={{
+            marginTop: -6,
+            borderWidth: 1,
+            borderTopWidth: 0,
+            borderColor: p.forest,
+            borderBottomLeftRadius: radius.md,
+            borderBottomRightRadius: radius.md,
+            backgroundColor: p.surface,
+            overflow: 'hidden',
+            ...softShadow(p),
+          }}>
+          <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            <IconOption
+              label={initialsLabel}
+              selected={!preset}
+              onPress={() => choose(undefined)}
+              mark={<GoalMark goal={{ title: title || '?' }} size={28} ring={ring} />}
             />
-          ))}
-        </Row>
+            {GOAL_ICONS.map((x) => (
+              <IconOption
+                key={x.key}
+                label={x.label}
+                selected={value === x.key}
+                onPress={() => choose(x.key)}
+                mark={<Ionicons name={x.icon} size={20} color={p.ink} aria-hidden />}
+              />
+            ))}
+          </ScrollView>
+        </View>
       )}
     </View>
+  );
+}
+
+/** One row of the icon dropdown: the icon, its name, and a check on the current choice. */
+function IconOption({ label, selected, onPress, mark }: { label: string; selected: boolean; onPress: () => void; mark: ReactNode }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        minHeight: TOUCH,
+        paddingHorizontal: space.md,
+        backgroundColor: selected ? p.mint : pressed || hovered ? p.track : 'transparent',
+      })}>
+      <View style={{ width: 28, alignItems: 'center' }}>{mark}</View>
+      <T kind="body" style={{ flex: 1, fontFamily: selected ? font.bold : undefined }}>{label}</T>
+      {selected && <Ionicons name="checkmark" size={18} color={p.forest} aria-hidden />}
+    </Pressable>
   );
 }
 
