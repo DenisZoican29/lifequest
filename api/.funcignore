@@ -6,6 +6,6 @@
 local.settings.json
 tests
 src
-tsconfig.json
+tsconfig*.json
 vitest.config.mts
 *.zip
