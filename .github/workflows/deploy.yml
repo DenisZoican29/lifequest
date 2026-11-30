@@ -3,6 +3,10 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [master]
+    # The API deploys on its own (deploy-api.yml); API-only changes don't rebuild the site.
+    paths-ignore:
+      - 'api/**'
+      - '.github/workflows/deploy-api.yml'
   workflow_dispatch:
 
 permissions:

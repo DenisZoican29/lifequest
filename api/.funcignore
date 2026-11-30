@@ -1,0 +1,11 @@
+*.js.map
+*.ts
+!dist/**
+.git*
+.vscode
+local.settings.json
+tests
+src
+tsconfig.json
+vitest.config.mts
+*.zip
