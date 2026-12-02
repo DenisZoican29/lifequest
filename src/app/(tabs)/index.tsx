@@ -1,11 +1,13 @@
 import { format } from 'date-fns';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { fromLocalDate } from '@/domain/dates';
 import { allowanceFor, coinBalance, enabledApps } from '@/domain/economy';
 import { companionMood, questBoard, sideQuestWarning, todayProgress } from '@/domain/selectors';
+import { sprigNote } from '@/social/feed';
+import { useFriends } from '@/state/friends';
 import { useStore, useToday } from '@/state/store';
 import { Coin } from '@/ui/art';
 import {
@@ -76,6 +78,13 @@ export default function Today() {
   const emptyTitle = board.doneCount > 0 ? 'All done for today' : hasUpcoming ? 'Nothing due today' : 'Your list is clear';
   const sideDone = sideBoard.doneCount > 0;
   const rowDivider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border };
+  // Sprig's note: the newest event a friend shared today. Paused while today's activity can't be
+  // verified (offline or a failed refresh), and gone when nothing was shared today.
+  const friends = useFriends();
+  const note = friends.refreshError || !friends.me ? undefined : sprigNote(friends.events, today);
+  const requests = friends.people.received.length;
+  // Typed routes list this page as /friends/index; /friends is the same screen.
+  const FRIENDS = '/friends' as Href;
 
   return (
     <Screen tabs>
@@ -83,8 +92,12 @@ export default function Today() {
         title={format(date, 'EEEE')}
         date={`${format(date, 'd MMMM')}${s.settings.dayOffset ? ' · simulated' : ''}`}
         onSettings={() => router.push('/settings')}
+        onOpenFriends={() => router.push(FRIENDS)}
+        friendRequests={requests}
         progress={progress}
         mood={mood}
+        friendMessage={note?.text}
+        onFriends={() => note && router.push({ pathname: FRIENDS as '/friends/index', params: { event: note.eventId } })}
         side={tab === 'side'}>
         <UnderlineTabs
           label="Quest type"

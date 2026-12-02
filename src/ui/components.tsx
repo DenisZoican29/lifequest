@@ -593,6 +593,7 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel = 'Not now',
   onConfirm,
   onCancel,
   kind = 'primary',
@@ -604,6 +605,7 @@ export function ConfirmDialog({
   title: string;
   body?: string;
   confirmLabel: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
   kind?: ButtonKind;
@@ -622,7 +624,7 @@ export function ConfirmDialog({
           {children}
           <View style={{ gap: space.sm, marginTop: space.sm }}>
             <Button title={busy ? 'Working…' : confirmLabel} kind={kind} onPress={onConfirm} disabled={busy} />
-            <Button title="Not now" kind="tertiary" onPress={onCancel} />
+            <Button title={cancelLabel} kind="tertiary" onPress={onCancel} />
           </View>
         </Pressable>
       </Pressable>

@@ -4,6 +4,7 @@ import { create } from 'zustand';
 
 import { CLOUD, DISCOVERY } from '@/config';
 import { Auth, type Account, type Tokens } from '@/sync/auth';
+import { socialApi } from '@/social/api';
 import { azureStore } from '@/sync/azure';
 import { SyncEngine, type ConnectMode, type SyncState } from '@/sync/engine';
 import { createSyncStorage } from '@/sync/sync-storage';
@@ -91,7 +92,11 @@ export async function signOut(): Promise<void> {
  * thrown, so the data is never left half deleted.
  */
 export async function deleteAllData(): Promise<void> {
-  if (sync.connected) await sync.deleteCloudData();
+  if (sync.connected) {
+    // Friends data too: the account name, connections and shared activity (spec: data boundary).
+    await socialApi(() => auth.getAccessToken()).deleteMe();
+    await sync.deleteCloudData();
+  }
   else await sync.disconnect();
   await auth.signOut();
   await useStore.getState().eraseAll();

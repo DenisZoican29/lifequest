@@ -1,9 +1,11 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { setBaseAllowance, setOffers, setSelectedApps, setTheme } from '@/domain/commands';
 import type { ThemePreference } from '@/domain/types';
 import { enabledApps } from '@/domain/economy';
+import { refreshFriends, useFriends } from '@/state/friends';
 import { storageIsDurable, useStore } from '@/state/store';
 import { deleteAllData, useSync } from '@/state/sync';
 import { SyncError } from '@/sync/remote';
@@ -22,8 +24,19 @@ export default function Settings() {
   const [offers, setOffersDraft] = useState(s.settings.offers.map((o) => ({ ...o, minutes: String(o.minutes), coins: String(o.coins) })));
   const [confirmErase, setConfirmErase] = useState(false);
   const synced = useSync((st) => st.status !== 'off');
+  const friendsRefreshing = useFriends((st) => st.refreshing);
 
   const known = s.apps.map((a) => ({ appRef: a.appRef, label: a.label }));
+
+  const openFriendSharing = async () => {
+    if (useFriends.getState().me === undefined) await refreshFriends();
+    const { me, refreshError } = useFriends.getState();
+    if (me === undefined) {
+      toast(refreshError?.message ?? 'Could not load sharing settings. Try again.', 'error');
+      return;
+    }
+    router.push(me ? '/friends/sharing' : { pathname: '/friends/name', params: { next: 'sharing' } });
+  };
 
   const saveMinutes = async () => {
     const res = await run((st, c) => setBaseAllowance(st, c, Number(minutes)));
@@ -96,6 +109,16 @@ export default function Settings() {
 
       <SectionLabel>Sync</SectionLabel>
       <SyncCard />
+
+      <SectionLabel>Friends</SectionLabel>
+      <Card>
+        <T kind="bodyStrong">Activity sharing</T>
+        <T kind="small">{synced ? 'Choose which quests and milestones friends can see.' : 'Sign in under Sync to manage what friends can see.'}</T>
+        {synced && (
+          <Button title="Sharing settings" icon="options-outline" kind="secondary" compact disabled={friendsRefreshing}
+            onPress={() => void openFriendSharing()} style={{ alignSelf: 'flex-start' }} />
+        )}
+      </Card>
 
       <SectionLabel>Data</SectionLabel>
       <Card>

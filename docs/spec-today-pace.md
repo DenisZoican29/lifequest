@@ -1,55 +1,81 @@
-# LifeQuest spec addendum A7: Today follows your pace
+# LifeQuest spec addendum A7: an encouraging Today
 
-**Status:** implemented in the web POC (1 Dec 2026).
-**Changes:** the Today progress ring and Sprig's mood from addendum A4 §2. The quest list itself is unchanged.
+**Status:** implemented in the web POC (revised 2 Dec 2026).
+**Changes:** the Today progress ring, its text, and Sprig's mood from addendum A4 §2. The quest list itself is unchanged.
 
 ## 1. Why
 
-With only "3 times a week" quests, Today counted all of them as due every day. An untouched Monday showed **0 of 3** in a rose ring and a sleepy, sad-looking Sprig, although the week had just started and nothing was late. Today should say whether you are on track, not how much of today is ticked off.
+With only "3 times a week" quests, an untouched Monday showed **0 of 3** in a rose ring and a sleepy, sad-looking Sprig, although nothing was late. The first revision (1 Dec) went too far the other way: it stopped counting those quests and said "On track · nothing needed today", which sounded like the day was done.
 
-## 2. Needed today
+The rule now:
+- The day reads as **done only when every quest open today is done**.
+- Until then, Today **encourages** you to do them.
+- Worry and rose are kept for when something has **actually slipped**.
 
-An open quest in Today's list is **needed today** when skipping it today would leave you behind:
+## 2. Due today and slipped
 
-| Quest | Needed today when |
+An open quest in Today's list is **due today** when skipping it today would leave you behind:
+
+| Quest | Due today when |
 |---|---|
 | Overdue (dated, past its due date) | Always |
 | Dated one-off or repeating quest | It is due today |
 | Daily quest (including N times a day) | Always |
 | N times per week, month or other period, and date-range quests | The logs still to do are at least the days left in the period or range, counting today |
-| One-off with no due date | Never; it can wait |
+| One-off with no due date | Never |
 
-Example: 3 times a week, nothing logged. Monday to Thursday it can wait (3 to do, 4 or more days left). On Friday it becomes needed (3 to do, 3 days left). On Saturday it is behind (3 to do, 2 days left).
+Example, 3 times a week with nothing logged:
+- **Monday to Thursday:** it isn't due yet (3 to do, 4 or more days left).
+- **Friday:** it is due (3 to do, 3 days left).
+- **Saturday:** it is behind (3 to do, 2 days left).
 
-Everything else in Today's list is **optional today**. It stays in the list, can be logged as usual, and earns coins as usual.
+**Slipped** means any of:
+- an overdue quest
+- a times-per-period quest that is behind
+- a date-range quest that ended unfinished
 
-## 3. The ring
+Main and side quests both count.
 
-- **Counts:** the distinct quests needed today, plus any quest logged today. Logging an optional quest adds it to the ring as a bonus.
-- **Text:** "N quests left for today" or "All quests for today logged", with "X of Y logged today · Z optional" below.
-- **Nothing needed but something optional:** the card shows a check and "On track · nothing needed today", with "N quests can wait for another day".
-- **Nothing at all:** no card.
-- **Colors:**
-  - green when everything for today is logged
-  - gold while partly done
-  - rose only when nothing is logged yet and something has slipped (§4)
-  - neutral for an untouched day on track (previously always rose)
+## 3. The ring and its text
+
+**What it counts:** every distinct quest of the selected type that is open in today's list or was logged today. A date range that ended unfinished isn't counted, because it waits for "reschedule or delete".
+
+**The text** is "N quests to go today", or "All quests done today" once everything is logged. The line below shows "X of Y done" and a nudge:
+
+| Situation | Nudge |
+|---|---|
+| Nothing logged, something slipped | Some are late. Start with those. |
+| Nothing logged, nothing late | Pick one and get started. |
+| Some logged | Nice start. Keep going! |
+| All logged | Well done! |
+
+Today never says you are on track or have time to spare while something is still open.
+
+**Colors:**
+
+| Situation | Ring |
+|---|---|
+| Everything logged | Green |
+| Partly logged | Gold |
+| Nothing logged and something slipped | Rose |
+| Nothing logged and nothing late | Neutral |
+
+When nothing is open or logged today, the card is hidden.
 
 ## 4. Sprig's mood
-
-**Slipped** means an overdue quest, a times-per-period quest that is behind, or a date-range quest that ended unfinished. Main and side quests both count; an overdue side quest has slipped as much as a main one.
 
 | Mood | When |
 |---|---|
 | Concerned | Something slipped and nothing is logged yet today |
-| Cheering | Everything needed today is logged |
-| Happy | On track (whether or not anything is logged yet), or catching up after a slip |
-| Sleepy | A rest day: nothing needed today and nothing optional left |
-
-A daily quest not done yet keeps Sprig happy. The day isn't over, and a missed daily leaves no backlog (A4 §4).
+| Cheering | Every quest open today is logged |
+| Happy | Something to do and nothing late (encouraging), or catching up after a slip |
+| Sleepy | Nothing to do today |
 
 ## 5. Implementation
 
-- `neededToday`, `todayProgress` (adds `optional` and `slipped`) and `companionMood` in `src/domain/selectors.ts`.
-- The ring card is `TrailProgress` in `src/ui/today-trail.tsx`; the mood is passed in from `src/app/(tabs)/index.tsx`.
-- Tests: `tests/today-progress.test.ts` ("pace-aware Today (A7)").
+- **`src/domain/selectors.ts`:**
+  - `neededToday` decides what is due today.
+  - `todayProgress` returns `logged`, `total`, `left`, `due` and `slipped`.
+  - `companionMood` picks Sprig's mood.
+- **`TrailProgress` in `src/ui/today-trail.tsx`:** the ring card. The mood is passed in from `src/app/(tabs)/index.tsx`.
+- **Tests:** `tests/today-progress.test.ts`, "Today ring and companion (A7)".

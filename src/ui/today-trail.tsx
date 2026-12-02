@@ -19,13 +19,19 @@ const photoInk = '#F5FAF3';
 const photoMuted = '#DEEBE0';
 const blurMethod = 'dimezisBlurViewSdk31Plus';
 
-export function TodayTrail({ title, date, onSettings, progress, mood, side, children }: {
+export function TodayTrail({ title, date, onSettings, onOpenFriends, friendRequests = 0, progress, mood, side, friendMessage, onFriends, children }: {
   title: string;
   date: string;
   onSettings: () => void;
+  /** Opens Friends from the icon beside Settings. */
+  onOpenFriends?: () => void;
+  /** Incoming friend requests, shown as a badge on the Friends icon. */
+  friendRequests?: number;
   progress: TodayProgress;
   mood: Mood;
   side: boolean;
+  friendMessage?: string;
+  onFriends?: () => void;
   children: ReactNode;
 }) {
   const p = usePalette();
@@ -41,7 +47,7 @@ export function TodayTrail({ title, date, onSettings, progress, mood, side, chil
       </BlurTargetView>
 
       <View
-        style={styles.hero}
+        style={[styles.hero, friendMessage && styles.heroWithFriend]}
         onLayout={({ nativeEvent: { layout: { width, height } } }) => {
           setHeroSize((size) => size.width === width && size.height === height ? size : { width, height });
         }}>
@@ -50,6 +56,20 @@ export function TodayTrail({ title, date, onSettings, progress, mood, side, chil
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <T kind="body" color={photoMuted}>{date}</T>
           </View>
+          {onOpenFriends && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={friendRequests > 0 ? `Friends, ${friendRequests} ${friendRequests === 1 ? 'request' : 'requests'} waiting` : 'Friends'}
+              onPress={onOpenFriends}
+              style={({ pressed }) => [styles.settings, pressed && styles.pressed]}>
+              <Ionicons name="people-outline" size={21} color={photoInk} aria-hidden />
+              {friendRequests > 0 && (
+                <View style={[styles.badge, { backgroundColor: p.roseInk, borderColor: '#172D23' }]}>
+                  <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>{friendRequests > 9 ? '9+' : friendRequests}</Text>
+                </View>
+              )}
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Settings"
@@ -58,10 +78,21 @@ export function TodayTrail({ title, date, onSettings, progress, mood, side, chil
             <Ionicons name="settings-outline" size={20} color={photoInk} aria-hidden />
           </Pressable>
         </View>
+        {friendMessage && onFriends && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Sprig says: ${friendMessage} Open it in Friends`}
+            onPress={onFriends}
+            style={({ pressed }) => [styles.friendBubble, { backgroundColor: p.surface, borderColor: p.border }, pressed && styles.pressed]}>
+            <T kind="eyebrow">FRIENDS TODAY</T>
+            <T kind="bodyStrong">{friendMessage}</T>
+            <View style={[styles.bubbleTail, { backgroundColor: p.surface, borderRightColor: p.border, borderBottomColor: p.border }]} />
+          </Pressable>
+        )}
       </View>
 
       <View style={styles.progressRow}>
-        {(progress.total > 0 || progress.optional > 0) && (
+        {progress.total > 0 && (
           <BlurView blurTarget={blurTarget} blurMethod={blurMethod} tint={dark ? 'dark' : 'light'} intensity={36}
             style={[styles.progressGlass, { borderColor: p.border }]}>
             <View style={[styles.progressContent, { backgroundColor: `${p.surface}ED` }]}>
@@ -131,44 +162,31 @@ function TrailPhoto({ width, height }: { width: number; height: number }) {
 }
 
 /**
- * The ring counts what is needed today plus anything logged (addendum A7). Quests that can wait,
- * like "3 times a week" with days to spare, are shown as optional instead of as missing. Rose is
- * kept for when something actually slipped; an untouched day on track stays neutral.
+ * The ring counts every quest open today (addendum A7), so the day only reads as done when it is.
+ * Until then the text encourages: start with what is late, or pick one and get going. Rose is kept
+ * for when something actually slipped; an untouched day with nothing late stays neutral.
  */
 function TrailProgress({ progress, side }: { progress: TodayProgress; side: boolean }) {
   const p = usePalette();
-  const { logged, total, left, optional, slipped } = progress;
+  const { logged, total, left, slipped } = progress;
   const noun = side ? 'side quest' : 'quest';
   const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-  const canWait = optional > 0 ? `${optional} optional` : undefined;
-
-  if (total === 0) {
-    // Nothing needed today, but there is something you could do: say so calmly.
-    return (
-      <>
-        <View accessible accessibilityRole="image" accessibilityLabel="On track"
-          style={[styles.ring, styles.onTrack, { backgroundColor: p.mint }]}>
-          <Ionicons name="checkmark" size={24} color={p.forest} aria-hidden />
-        </View>
-        <View style={styles.grow}>
-          <T kind="bodyStrong">On track · nothing needed today</T>
-          <T kind="meta">{plural(optional)} can wait for another day</T>
-        </View>
-      </>
-    );
-  }
-
-  const tone = left === 0
+  const done = left === 0;
+  const tone = done
     ? { arc: p.forestBright, track: p.track, ink: p.forest }
     : logged > 0 ? { arc: p.gold, track: p.track, ink: p.goldInk }
       : slipped ? { arc: p.roseInk, track: p.rose, ink: p.roseInk }
         : { arc: p.forest, track: p.track, ink: p.ink };
-  const meta = [`${logged} of ${plural(total)} logged today`, canWait].filter(Boolean).join(' · ');
+  const nudge = done
+    ? 'Well done!'
+    : slipped && logged === 0 ? 'Some are late. Start with those.'
+      : logged > 0 ? 'Nice start. Keep going!'
+        : 'Pick one and get started.';
 
   return (
     <>
       <View accessible accessibilityRole="progressbar"
-        accessibilityLabel={`${logged} of ${plural(total)} logged today${left === 0 ? '' : `, ${left} left`}${canWait ? `, ${canWait}` : ''}`}
+        accessibilityLabel={`${logged} of ${plural(total)} done today${done ? '' : `, ${left} to go`}`}
         aria-valuemin={0} aria-valuemax={total} aria-valuenow={logged}
         style={[styles.ring, { backgroundColor: p.surface }]}>
         <ProgressRing ratio={logged / total} size={46} stroke={5} color={tone.arc} track={tone.track}>
@@ -178,17 +196,26 @@ function TrailProgress({ progress, side }: { progress: TodayProgress; side: bool
         </ProgressRing>
       </View>
       <View style={styles.grow}>
-        <T kind="bodyStrong">{left === 0 ? `All ${noun}s for today logged` : `${plural(left)} left for today`}</T>
-        <T kind="meta">{meta}</T>
+        <T kind="bodyStrong">{done ? `All ${noun}s done today` : `${plural(left)} to go today`}</T>
+        <T kind="meta">{logged} of {total} done · {nudge}</T>
       </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  onTrack: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   trail: { marginHorizontal: -space.md, marginTop: -space.sm },
   hero: { minHeight: 160, paddingTop: 34, paddingHorizontal: space.lg, paddingBottom: 44 },
+  heroWithFriend: { minHeight: 260 },
+  friendBubble: {
+    position: 'absolute', left: space.lg, right: 100, bottom: 60, minHeight: TOUCH,
+    paddingHorizontal: space.md, paddingVertical: space.sm, borderWidth: 1, borderRadius: radius.md,
+    gap: 2,
+  },
+  bubbleTail: {
+    position: 'absolute', right: 12, bottom: -7, width: 13, height: 13,
+    transform: [{ rotate: '45deg' }], borderRightWidth: 1, borderBottomWidth: 1,
+  },
   heading: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   grow: { flex: 1 },
   title: {
@@ -202,6 +229,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#172D23B8', borderColor: '#D5E6D782', borderWidth: 1, borderRadius: radius.md,
   },
   pressed: { opacity: 0.76 },
+  badge: {
+    position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, paddingHorizontal: 5,
+    borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+  },
+  badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: -36, marginHorizontal: space.lg },
   progressGlass: { flex: 1, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },
   progressContent: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md },

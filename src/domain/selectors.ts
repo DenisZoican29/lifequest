@@ -253,12 +253,12 @@ export function questLibrary(s: Snapshot, today: LocalDate, filter: LibraryFilte
 export interface TodayProgress {
   /** Distinct quests of this type logged today (the first log of a quest counts; more logs don't). */
   logged: number;
-  /** Distinct quests needed today (see `neededToday`) or logged today. */
+  /** Distinct quests open in today's list or logged today. */
   total: number;
-  /** Needed today and not logged yet. */
+  /** Open and not logged yet today: still to do. */
   left: number;
-  /** Open in today's list but not needed today (e.g. "3 times a week" with days to spare). */
-  optional: number;
+  /** Of those, the ones due today (see `neededToday`); the rest have days to spare. */
+  due: number;
   /** Something has actually slipped: an overdue quest, a quota quest that is behind, or a date range that ended unfinished. */
   slipped: boolean;
 }
@@ -281,9 +281,10 @@ export function neededToday(i: QuestItem): boolean {
 }
 
 /**
- * The ring above Today's list: distinct quests of the tab's type that are needed today (see
- * `neededToday`) or were logged on the current local date. Logging an optional quest adds it, as
- * a bonus. Also counts what can wait, and whether anything has slipped (for the companion).
+ * The ring above Today's list (addendum A7): every quest of the tab's type open today or logged
+ * today, so the day only reads as done when everything is done. `due` says how many of the rest
+ * are due today, and `slipped` whether anything is late, so the card can encourage instead of
+ * alarm.
  */
 export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType, board = questBoard(s, today, 'today', type)): TodayProgress {
   const types = new Map(s.tasks.map((t) => [t.id, t.taskType]));
@@ -292,33 +293,33 @@ export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType, boa
       .filter((o) => o.status === 'completed' && o.completedOn === today && types.get(o.taskDefinitionId) === type)
       .map((o) => o.taskDefinitionId),
   );
-  const open = [...board.overdue, ...board.todo];
-  const needed = new Set(open.filter(neededToday).map((i) => i.task.id));
-  const optional = new Set(
-    open.filter((i) => !needed.has(i.task.id) && !i.quota?.missed && !logged.has(i.task.id)).map((i) => i.task.id),
-  );
-  const all = new Set([...needed, ...logged]);
-  const left = [...needed].filter((id) => !logged.has(id)).length;
-  const slipped = board.overdue.length > 0 || open.some((i) => i.quota?.behind || i.quota?.missed);
-  return { logged: logged.size, total: all.size, left, optional: optional.size, slipped };
+  // A date range that ended unfinished waits for "reschedule or delete", not a log.
+  const open = [...board.overdue, ...board.todo].filter((i) => !i.quota?.missed);
+  const todo = open.filter((i) => !logged.has(i.task.id));
+  const all = new Set([...open.map((i) => i.task.id), ...logged]);
+  const slipped = board.overdue.length > 0 || board.todo.some((i) => i.quota?.behind || i.quota?.missed);
+  return {
+    logged: logged.size,
+    total: all.size,
+    left: new Set(todo.map((i) => i.task.id)).size,
+    due: new Set(todo.filter(neededToday).map((i) => i.task.id)).size,
+    slipped,
+  };
 }
 
 export type CompanionMood = 'cheer' | 'happy' | 'sleepy' | 'concerned';
 
 /**
- * Sprig's mood on Today (addendum A7), from both quest types. It follows whether you are on
- * track, not how much of today is ticked off: an untouched morning with nothing slipping is calm,
- * not sad.
+ * Sprig's mood on Today (addendum A7), from both quest types.
  * - concerned: something slipped and nothing is logged yet today;
- * - cheer: everything needed today is logged;
- * - happy: on track, or catching up;
- * - sleepy: a rest day, with nothing needed and nothing left to do.
+ * - cheer: every quest open today is logged;
+ * - happy: there is something to do and nothing is late (encouraging), or you are catching up;
+ * - sleepy: nothing to do today.
  */
 export function companionMood(parts: TodayProgress[]): CompanionMood {
-  const sum = (k: 'logged' | 'total' | 'left' | 'optional') => parts.reduce((n, p) => n + p[k], 0);
-  const logged = sum('logged');
-  if (parts.some((p) => p.slipped) && logged === 0) return 'concerned';
-  if (sum('total') === 0) return sum('optional') > 0 ? 'happy' : 'sleepy';
+  const sum = (k: 'logged' | 'total' | 'left') => parts.reduce((n, p) => n + p[k], 0);
+  if (parts.some((p) => p.slipped) && sum('logged') === 0) return 'concerned';
+  if (sum('total') === 0) return 'sleepy';
   return sum('left') === 0 ? 'cheer' : 'happy';
 }
 

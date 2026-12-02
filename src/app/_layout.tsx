@@ -4,6 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, type Href } f
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 
+import { startFriends } from '@/state/friends';
 import { finishRedirectSignIn, useSignInOutcome } from '@/state/sign-in';
 import { useStore } from '@/state/store';
 import { startSync } from '@/state/sync';
@@ -59,6 +60,7 @@ export default function RootLayout() {
     void useStore.getState().init().then(() => {
       if (useStore.getState().loadError) return;
       startSync();
+      startFriends();
       // Web: this load may be the sign-in service sending the person back (A6 §3).
       if (Platform.OS === 'web') void finishRedirectSignIn();
     });
@@ -114,6 +116,12 @@ export default function RootLayout() {
             <Stack.Screen name="goal/[id]" options={{ title: 'Goal' }} />
             <Stack.Screen name="goal-form" options={{ title: 'Goal' }} />
             <Stack.Screen name="task-form" options={{ title: 'Quest' }} />
+            <Stack.Screen name="friends/index" options={{ title: 'Friends' }} />
+            <Stack.Screen name="friends/people" options={{ title: 'People' }} />
+            <Stack.Screen name="friends/add" options={{ title: 'Add friend' }} />
+            <Stack.Screen name="friends/name" options={{ title: 'Your account name' }} />
+            <Stack.Screen name="friends/sharing" options={{ title: 'Sharing' }} />
+            <Stack.Screen name="friend/[name]" options={{ title: 'Friend' }} />
           </Stack.Protected>
           <Stack.Protected guard={!onboarded}>
             <Stack.Screen name="onboarding" options={{ headerShown: false, title: 'Welcome' }} />

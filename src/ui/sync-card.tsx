@@ -7,6 +7,7 @@ import { finishConnect, signOut, sync, useSync } from '@/state/sync';
 import type { Account, Tokens } from '@/sync/auth';
 import type { ConnectMode } from '@/sync/engine';
 import { SyncError } from '@/sync/remote';
+import { Mascot } from '@/ui/art';
 import { Button, Card, ConfirmDialog, Row, T } from '@/ui/components';
 import { space, usePalette } from '@/ui/theme';
 import { toast } from '@/ui/toast';
@@ -16,7 +17,7 @@ const message = (e: unknown) => (e instanceof SyncError ? e.message : "Couldn't 
 const who = (a?: Account) => a?.email ?? a?.name ?? 'your account';
 
 /** Sync across devices (addendum A6): sign in with an email code, or see the sync status. */
-export function SyncCard() {
+export function SyncCard({ forFriends = false }: { forFriends?: boolean } = {}) {
   const status = useSync((s) => s.status);
   const connected = useSignInOutcome((o) => o.connected);
   // A finished sign-in (also one that finished after the web page came back) says so once.
@@ -25,7 +26,7 @@ export function SyncCard() {
     toast(`Syncing as ${who(connected)}`);
     useSignInOutcome.setState({ connected: undefined });
   }, [connected]);
-  return status === 'off' ? <SignInCard /> : <SyncStatus />;
+  return status === 'off' ? <SignInCard forFriends={forFriends} /> : <SyncStatus />;
 }
 
 /** Runs a sign-in from a tap. On the web the page leaves for the sign-in service here. */
@@ -39,7 +40,7 @@ async function runSignIn(signIn: () => Promise<Tokens | null>) {
   }
 }
 
-function SignInCard() {
+function SignInCard({ forFriends }: { forFriends: boolean }) {
   const p = usePalette();
   const existing = useSignIn('sign-in');
   const create = useSignIn('create');
@@ -60,9 +61,21 @@ function SignInCard() {
 
   return (
     <>
-      <Card>
-        <T kind="bodyStrong">Sign in to sync</T>
-        <T kind="small">Keep the same quests, goals and coins on all your devices. No password: we email you a code.</T>
+      <Card tone={forFriends ? 'sky' : 'surface'}>
+        {forFriends ? (
+          <Row gap={space.md}>
+            <View style={{ flex: 1, gap: space.xs }}>
+              <T kind="h3" accessibilityRole="header">Sign in to connect with friends</T>
+              <T kind="small">Use your LifeQuest account to add friends by account name and see what they share.</T>
+            </View>
+            <Mascot size={64} />
+          </Row>
+        ) : (
+          <>
+            <T kind="bodyStrong">Sign in to sync</T>
+            <T kind="small">Keep the same quests, goals and coins on all your devices. No password: we email you a code.</T>
+          </>
+        )}
         {error && <T kind="small" color={p.roseInk}>{error}</T>}
         <Button
           title={busy ? 'Connecting…' : 'Continue with email'}
