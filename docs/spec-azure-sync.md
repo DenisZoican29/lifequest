@@ -39,13 +39,13 @@ Azure Cosmos DB  (one JSON document per user)
 | FR-S1 | Settings → Sync shows **Sign in to sync** with **Continue with email** (a one-time code sent by email). No passwords. **Continue with Google** is added once its Google OAuth client exists (§7). |
 | FR-S2 | After signing in, if both the cloud and this device already have data, the app asks first: **Combine both** or **Use the cloud copy** (same as A5). Otherwise it syncs right away. |
 | FR-S3 | Onboarding's **I use LifeQuest on another device** shows the same sign-in. Once the cloud data arrives, onboarding is skipped. |
-| FR-S4 | When signed in, Settings shows "Synced as name@example.com", "Last synced … ago" or "Syncing…", **Sync now** and **Sign out**. Sign out keeps the data on this device and in the cloud. |
+| FR-S4 | When signed in, Settings shows "Synced as name@example.com", "Last synced … ago" or "Syncing…", **Sync now** and **Sign out**. Sign out keeps the data on this device and in the cloud. Below them, **Signed-in devices** lists every device signed in to the account, with **Sign out** for each other device and **Sign out everywhere** (§3a). |
 | FR-S5 | If the sign-in expires, sync pauses and Settings shows **Sign in again** in rose. Changes stay on the device and sync after signing in. |
 | FR-S6 | One **Delete all data** button (changed 1 Dec 2026, replacing *Erase all data* and *Delete my cloud data*). When signed in it deletes the cloud copy and its history first, signs out, then erases this device. If the cloud can't be reached nothing is deleted and an error says so. When signed out it erases this device only. Other devices still signed in keep their own copy and would upload it again, and the confirm step says so. |
 | FR-S7 | *(Merged into FR-S6.)* There is no separate cloud-only delete. The sign-in account itself (email and name in the sign-in tenant) is not deleted by the app. |
 
 - Sign-in uses `expo-auth-session` (OpenID Connect, authorization code flow with PKCE), which works the same on web, iPhone and Android. There is no client secret.
-- Tokens are stored only on the device, in the device-only sync storage (`lifequest-sync`), like A5's token. They are never part of the synced data.
+- The Microsoft tokens are used once, to get a LifeQuest pass (§3a), and then dropped. The pass is stored only on the device, in the device-only sync storage (`lifequest-sync`), like A5's token. It is never part of the synced data.
 - Public settings (they go in `src/config.ts`; none are secrets):
 
   | Setting | Value |
@@ -67,11 +67,34 @@ Azure Cosmos DB  (one JSON document per user)
   | Refresh token on the **web** (single-page app platform) | **24 hours, fixed.** Using it doesn't extend it. |
   | Refresh token in the **iPhone and Android apps** (mobile platform) | 90 days, extended each time it's used. |
 
-  So **on the web, people may need to enter an email code again about once a day**. Silent renewal through the sign-in service's cookie often fails because browsers block third-party cookies. When it happens, FR-S5 applies: sync pauses, **Sign in again** appears, and no change is lost. The native apps are not affected.
+  These limits only matter for the one call that swaps the Microsoft token for a LifeQuest pass (§3a). After that, how long someone stays signed in is decided by the pass, the same on the web and in the apps.
+
+### 3a. LifeQuest passes (added 20 Dec 2026)
+
+Before passes, the web app sent the Microsoft access token with every call, so it needed a new email code once a day. Now:
+
+1. After the email sign-in, the app calls `POST /api/session/start` with the Microsoft access token and its device name ("iPhone · Safari").
+2. The API checks the token as in §4, makes a **pass**: `lqs_` + 32 random bytes (base64url), and stores a document in the `sessions` container. The document's `id` is the **SHA-256 of the pass**. The pass itself is never stored, so a copy of the database can't be used to sign in.
+3. The app keeps the pass and drops the Microsoft tokens. Every `/api/data` and `/api/social` call sends `Authorization: Bearer <pass>`.
+4. The API finds the document by the pass's hash and takes the user ID from it.
+
+| Rule | Value |
+|---|---|
+| A pass not used for | **90 days** stops working. |
+| One sign-in lasts at most | **1 year**, however often it is used. Then the email code is needed again. |
+| Renewal | The app swaps its pass for a new one (`POST /api/session/renew`) when the pass is a day old. Each renewal starts a new 90 days. The old pass keeps working for **1 hour**, for calls already on their way and other open tabs, then stops. So a copied pass soon goes stale. |
+| Sign out | `POST /api/session/end` deletes this device's passes. It always answers `204`, and the app forgets the pass even when offline. |
+| Sign out everywhere | `POST /api/session/end-all` deletes every pass of the account. Offline, nothing changes and an error says so. |
+| Signed-in devices | `GET /api/session/devices` lists `{ id, device, signedInAt, lastActiveAt, current }`. `DELETE /api/session/devices/<id>` signs one out. `id` is a random device ID, not the pass. |
+| Clean-up | Each document has a time to live, so Cosmos DB deletes expired passes on its own. |
+
+- **Microsoft tokens are still accepted** on `/api/data` and `/api/social`, so an app opened before the update keeps working. A sign-in stored the old way is swapped for a pass on first use, without a new email code (if its refresh token still works).
+- **Risk:** someone who copies the pass off the device can use the account until it is renewed past its grace hour, signed out, or expires. They can't get the email account or anything outside LifeQuest. The device list and **Sign out everywhere** are the remedy.
+- Code: `api/src/sessions.ts`, `api/src/session-handler.ts`, `src/sync/auth.ts`, `src/sync/session-api.ts`, `src/ui/signed-in-devices.tsx`.
 
 ## 4. API
 
-One Azure Functions app (Node 24, TypeScript). Every call needs `Authorization: Bearer <access token>`.
+One Azure Functions app (Node 24, TypeScript). Every call needs `Authorization: Bearer <pass>` (§3a), or a Microsoft access token. The `/api/session` calls are listed in §3a.
 
 | Call | Does | Answers |
 |---|---|---|
@@ -119,7 +142,7 @@ All created with the Azure CLI and Microsoft Graph between 25 Nov and 1 Dec 2026
 | Resource | Name | Notes |
 |---|---|---|
 | Resource group | `rg-lifequest` | **Sweden Central**, one region for everything. West Europe was the first choice but refused new Cosmos DB accounts (capacity restriction, 25 Nov 2026). |
-| Cosmos DB account | `cosmos-lifequest` | Free tier on, NoSQL API, Session consistency, TLS 1.2, **key login turned off** (`disableLocalAuth`). Database `lifequest` (1000 RU/s shared), container `userdata` (partition key `/userId`, time to live on, set per document). |
+| Cosmos DB account | `cosmos-lifequest` | Free tier on, NoSQL API, Session consistency, TLS 1.2, **key login turned off** (`disableLocalAuth`). Database `lifequest` (1000 RU/s shared), container `userdata` (partition key `/userId`, time to live on, set per document). Container `sessions` for passes (§3a): partition key `/id`, time to live on, set per document. |
 | Function app | `func-lifequest` | Flex Consumption (FC1), Node 24 (Node 22 support ends April 2027), 512 MB instances, no always-ready instances, system-assigned managed identity. CORS as in §4. Address `https://func-lifequest.azurewebsites.net`. |
 | Cosmos DB data role | — | *Cosmos DB Built-in Data Contributor* for the Function app's identity, and for the owner's account (for checking documents while testing). |
 | Storage account | `stlifequest` | Required by the Function app. Standard LRS, no public blob access. It currently uses an account key; switch it to the managed identity when deployment is set up. |
@@ -174,7 +197,7 @@ Order of work:
 
 - From A5: spending on two devices while both are offline can take the balance below zero, and logging the very same occurrence on both devices counts it once.
 - **Cold start:** after a quiet period, the first sync can take 1–3 seconds. It runs in the background, so the app never waits for it.
-- **Sign-in length on web:** refresh tokens for single-page apps last 24 hours, fixed (§3), so the web app may ask for a new email code about once a day. FR-S5 covers it and changes are never lost. The iPhone and Android apps get 90-day refresh tokens.
+- **Sign-in length:** solved by passes (§3a): 90 days from the last use, at most a year, on the web and in the apps. Before 20 Dec 2026 the web app asked for a new email code about once a day.
 - One person's devices only. Sharing between people (a family time bank) is a later addendum, and would turn the per-user document into a per-household one.
 
 ## 12. Open decisions

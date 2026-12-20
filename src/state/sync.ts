@@ -7,6 +7,7 @@ import { Auth, type Account, type Tokens } from '@/sync/auth';
 import { socialApi } from '@/social/api';
 import { azureStore } from '@/sync/azure';
 import { SyncEngine, type ConnectMode, type SyncState } from '@/sync/engine';
+import { sessionApi } from '@/sync/session-api';
 import { createSyncStorage } from '@/sync/sync-storage';
 
 import { onLocalChange, useStore } from './store';
@@ -27,10 +28,13 @@ function deviceName(): string {
 
 const storage = createSyncStorage();
 
-/** The signed-in session; tokens stay on this device (addendum A6 §3). */
-export const auth = new Auth(storage, (refreshToken) =>
-  refreshAsync({ clientId: CLOUD.clientId, refreshToken, scopes: [...CLOUD.scopes] }, DISCOVERY),
-);
+/** The signed-in session: a LifeQuest pass that stays on this device (docs/spec-azure-sync.md §3a). */
+export const auth = new Auth(storage, {
+  api: sessionApi(),
+  device: deviceName(),
+  // Only to upgrade a sign-in stored before passes, without asking for a new email code.
+  refresh: (refreshToken) => refreshAsync({ clientId: CLOUD.clientId, refreshToken, scopes: [...CLOUD.scopes] }, DISCOVERY),
+});
 
 export const sync = new SyncEngine({
   storage,
@@ -84,6 +88,15 @@ export async function finishConnect(account: Account, mode: ConnectMode): Promis
 export async function signOut(): Promise<void> {
   await sync.disconnect();
   await auth.signOut();
+}
+
+/**
+ * Signs every device out of this account, this one included. Fails (and changes nothing) when the
+ * cloud can't be reached, so the person isn't told it worked when the other devices are still in.
+ */
+export async function signOutEverywhere(): Promise<void> {
+  await auth.signOutEverywhere();
+  await sync.disconnect();
 }
 
 /**

@@ -8,6 +8,7 @@ import type { Account, Tokens } from '@/sync/auth';
 import type { ConnectMode } from '@/sync/engine';
 import { SyncError } from '@/sync/remote';
 import { Mascot } from '@/ui/art';
+import { SignedInDevices } from '@/ui/signed-in-devices';
 import { Button, Card, ConfirmDialog, Row, T } from '@/ui/components';
 import { space, usePalette } from '@/ui/theme';
 import { toast } from '@/ui/toast';
@@ -169,6 +170,7 @@ function SyncStatus() {
           <Button title="Sign out" kind="tertiary" compact onPress={() => setConfirmSignOut(true)} />
         </Row>
       )}
+      {!signedOut && <SignedInDevices />}
       <ConfirmDialog
         visible={confirmRemove}
         title="Remove these items everywhere?"

@@ -1,5 +1,6 @@
 import type { KeyValueStore } from './key-value';
 import { SyncError } from './remote';
+import type { SessionApi, SignedInDevice } from './session-api';
 
 /** Who is signed in. `userId` is the token's `oid`, the same ID the API keys the cloud copy on. */
 export interface Account {
@@ -19,17 +20,32 @@ export interface Tokens {
   issuedAt?: number;
 }
 
+/** The signed-in session: a LifeQuest pass (docs/spec-azure-sync.md §3a). */
 interface Session {
-  accessToken: string;
-  refreshToken?: string;
+  pass: string;
+  /** Milliseconds since 1970: when this pass was handed out (the last renewal). */
+  issuedAt: number;
   /** Milliseconds since 1970. */
   expiresAt: number;
   account: Account;
 }
 
+/** How sessions were stored before passes (Microsoft tokens). Upgraded on first use. */
+interface OldSession {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+  account: Account;
+}
+
 const KEY = 'session';
-/** Refresh a little before expiry, so a token never runs out in the middle of a sync. */
+/** Renew the pass when it is this old, so 90 days without use is counted from the last use. */
+export const RENEW_AFTER_MS = 24 * 60 * 60_000;
+/** An old Microsoft token this close to its expiry is refreshed before it is swapped for a pass. */
 const EARLY_MS = 2 * 60_000;
+
+const EXPIRED = 'Your sign-in has expired. Sign in again to keep syncing.';
+const isPass = (s: Session | OldSession): s is Session => typeof (s as Session).pass === 'string';
 
 /** Reads a JWT's claims. Only for display and IDs here: the API is what verifies tokens. */
 export function decodeJwt(token: string): Record<string, unknown> {
@@ -50,80 +66,138 @@ export function accountFrom(tokens: Tokens): Account {
   return { userId, email: str(id.email) ?? str(id.preferred_username), name: str(id.name) };
 }
 
+export interface AuthDeps {
+  api: SessionApi;
+  /** "iPhone · Safari": shown in the list of signed-in devices. */
+  device: string;
+  /** Refreshes an old Microsoft token, only to upgrade a session stored before passes. */
+  refresh?: (refreshToken: string) => Promise<Tokens>;
+  now?: () => number;
+}
+
 /**
- * The signed-in session (addendum A6 §3), kept only on this device in the sync storage. Hands out
- * access tokens, refreshing them when they are about to expire. When refreshing is no longer
- * possible it throws `SyncError('auth')`, which pauses sync and shows "Sign in again" (FR-S5).
+ * The signed-in session, kept only on this device in the sync storage. One email sign-in is swapped
+ * for a LifeQuest pass, which lasts 90 days from its last use (at most a year). The pass is renewed
+ * about once a day. When it no longer works, calls throw `SyncError('auth')`, which pauses sync and
+ * shows "Sign in again" (FR-S5).
  */
 export class Auth {
-  private session?: Session | null;
-  private refreshing?: Promise<string>;
+  private session?: Session | OldSession | null;
+  private pending?: Promise<string>;
+  private readonly now: () => number;
 
   constructor(
     private readonly storage: KeyValueStore,
-    private readonly refresh: (refreshToken: string) => Promise<Tokens>,
-    private readonly now: () => number = () => Date.now(),
-  ) {}
+    private readonly deps: AuthDeps,
+  ) {
+    this.now = deps.now ?? (() => Date.now());
+  }
 
-  private async load(): Promise<Session | null> {
-    if (this.session === undefined) this.session = (await this.storage.get<Session>(KEY)) ?? null;
+  private async load(): Promise<Session | OldSession | null> {
+    if (this.session === undefined) this.session = (await this.storage.get<Session | OldSession>(KEY)) ?? null;
     return this.session;
   }
 
-  private toSession(tokens: Tokens, previous?: Session): Session {
-    const issued = tokens.issuedAt ? tokens.issuedAt * 1000 : this.now();
-    return {
-      accessToken: tokens.accessToken,
-      // Refresh tokens rotate; keep the old one only if the response didn't include a new one.
-      refreshToken: tokens.refreshToken ?? previous?.refreshToken,
-      expiresAt: issued + (tokens.expiresIn ?? 3600) * 1000,
-      account: tokens.idToken || !previous ? accountFrom(tokens) : previous.account,
-    };
+  private async save(session: Session): Promise<Session> {
+    this.session = session;
+    await this.storage.set(KEY, session);
+    return session;
+  }
+
+  private async passFor(accessToken: string, account: Account): Promise<Session> {
+    const { pass, expiresAt } = await this.deps.api.start(accessToken, this.deps.device);
+    return { pass, issuedAt: this.now(), expiresAt: Date.parse(expiresAt), account };
   }
 
   async account(): Promise<Account | undefined> {
     return (await this.load())?.account;
   }
 
-  /** Stores the tokens from a completed sign-in and returns who signed in. */
+  /** After an email sign-in: swaps its tokens for a pass, stores it, and returns who signed in. */
   async signIn(tokens: Tokens): Promise<Account> {
-    const session = this.toSession(tokens);
-    this.session = session;
-    await this.storage.set(KEY, session);
-    return session.account;
+    const account = accountFrom(tokens);
+    const previous = await this.load().catch(() => null);
+    const session = await this.passFor(tokens.accessToken, account);
+    await this.save(session);
+    this.pending = undefined;
+    // Signing in again on this device replaces its entry in the list of signed-in devices.
+    if (previous && isPass(previous)) void this.deps.api.end(previous.pass).catch(() => undefined);
+    return account;
   }
 
+  /** Forgets the sign-in here and tells the server the pass is done. Never fails. */
   async signOut(): Promise<void> {
+    const session = await this.load().catch(() => null);
     this.session = null;
-    this.refreshing = undefined;
+    this.pending = undefined;
     await this.storage.remove(KEY);
+    if (session && isPass(session)) await this.deps.api.end(session.pass).catch(() => undefined);
   }
 
+  /** The pass to send with each call. Named for what callers used before passes. */
   getAccessToken(): Promise<string> {
-    return (this.refreshing ??= this.fresh().finally(() => (this.refreshing = undefined)));
+    return (this.pending ??= this.fresh().finally(() => (this.pending = undefined)));
   }
 
   private async fresh(): Promise<string> {
-    const session = await this.load();
+    let session = await this.load();
     if (!session) throw new SyncError('auth', 'Sign in to sync.');
-    if (session.expiresAt - EARLY_MS > this.now()) return session.accessToken;
-    if (!session.refreshToken) throw new SyncError('auth', 'Your sign-in has expired. Sign in again to keep syncing.');
-    let tokens: Tokens;
-    try {
-      tokens = await this.refresh(session.refreshToken);
-    } catch (e) {
-      // The sign-in service answered with an OAuth error (e.g. invalid_grant): the sign-in is over.
-      // Anything else (no network) is temporary, and the session is kept for the next try.
-      if (typeof (e as { code?: unknown })?.code === 'string') {
-        throw new SyncError('auth', 'Your sign-in has expired. Sign in again to keep syncing.');
-      }
-      throw new SyncError('network', "Couldn't reach the sign-in service. Check your connection.");
+    if (!isPass(session)) session = await this.upgrade(session);
+    if (session.expiresAt <= this.now()) throw new SyncError('auth', EXPIRED);
+    if (this.now() - session.issuedAt < RENEW_AFTER_MS) return session.pass;
+
+    // Another tab may have renewed it already; its pass is in the shared storage.
+    const stored = await this.storage.get<Session | OldSession>(KEY);
+    if (stored && isPass(stored) && stored.issuedAt > session.issuedAt) {
+      this.session = session = stored;
+      if (this.now() - session.issuedAt < RENEW_AFTER_MS) return session.pass;
     }
-    // Signed out (or signed in as someone else) while the refresh was running: drop its result.
-    if (this.session !== session) throw new SyncError('auth', 'Sign in to sync.');
-    const next = this.toSession(tokens, session);
-    this.session = next;
-    await this.storage.set(KEY, next);
-    return next.accessToken;
+    const before = session;
+    let renewed;
+    try {
+      renewed = await this.deps.api.renew(before.pass);
+    } catch (e) {
+      // The server says the pass is done (signed out elsewhere): sign in again.
+      if (e instanceof SyncError && e.code === 'auth') throw e;
+      // Offline or a server problem: the current pass still works until it expires.
+      return before.pass;
+    }
+    // Signed out (or in as someone else) while renewing: drop the result.
+    if (this.session !== before) throw new SyncError('auth', 'Sign in to sync.');
+    return (await this.save({ ...before, pass: renewed.pass, issuedAt: this.now(), expiresAt: Date.parse(renewed.expiresAt) })).pass;
+  }
+
+  /** A session stored before passes: swap its Microsoft token for a pass, so nobody has to sign in again. */
+  private async upgrade(old: OldSession): Promise<Session> {
+    let accessToken = old.accessToken;
+    if (old.expiresAt - EARLY_MS <= this.now()) {
+      if (!old.refreshToken || !this.deps.refresh) throw new SyncError('auth', EXPIRED);
+      try {
+        accessToken = (await this.deps.refresh(old.refreshToken)).accessToken;
+      } catch (e) {
+        // The sign-in service answered with an OAuth error (e.g. invalid_grant): the sign-in is over.
+        if (typeof (e as { code?: unknown })?.code === 'string') throw new SyncError('auth', EXPIRED);
+        throw new SyncError('network', "Couldn't reach the sign-in service. Check your connection.");
+      }
+    }
+    const session = await this.passFor(accessToken, old.account);
+    if (this.session !== old) throw new SyncError('auth', 'Sign in to sync.');
+    return this.save(session);
+  }
+
+  /** Devices signed in to this account (Settings). */
+  async devices(): Promise<SignedInDevice[]> {
+    return this.deps.api.devices(await this.getAccessToken());
+  }
+
+  /** Signs another device out. */
+  async signOutDevice(id: string): Promise<void> {
+    await this.deps.api.endDevice(await this.getAccessToken(), id);
+  }
+
+  /** Signs every device out on the server, then forgets the sign-in here. */
+  async signOutEverywhere(): Promise<void> {
+    await this.deps.api.endAll(await this.getAccessToken());
+    await this.signOut();
   }
 }
