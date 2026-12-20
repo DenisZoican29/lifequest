@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { formatFriendly, fromLocalDate } from '@/domain/dates';
 import type { QuestItem, QuotaProgress } from '@/domain/selectors';
+import { isAwake, sleepingSince } from '@/domain/sleep';
 import { useStore } from '@/state/store';
 
 import { Coin } from './art';
@@ -62,7 +63,8 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
   const { task, occurrence, quota } = item;
   const [sheet, setSheet] = useState(false);
   const goalTitle = useStore((st) => st.snapshot.goals.find((goal) => goal.id === task.goalId)?.title);
-  const open = occurrence.status === 'open' && task.active;
+  const open = occurrence.status === 'open' && isAwake(task);
+  const asleepSince = task.active ? sleepingSince(task) : undefined;
   const typeLabel = showType && !goalTitle ? (task.taskType === 'side' ? 'Side quest' : 'Main quest') : undefined;
   const contextLabel = goalTitle ?? typeLabel;
   const done = occurrence.status === 'completed';
@@ -86,6 +88,7 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
   );
   const completedOn = occurrence.completedOn;
   const closedLabel = !task.active ? 'Archived'
+    : asleepSince ? `Sleeping since ${format(fromLocalDate(asleepSince), 'd MMM')}`
     : done
     ? completedOn === today ? 'Completed today' : completedOn ? `Completed ${format(fromLocalDate(completedOn), 'd MMM yyyy')}` : 'Completed'
     : 'Skipped';
@@ -152,7 +155,8 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
               <T kind="meta" color={side && item.overdue ? p.roseInk : soon ? p.goldInk : p.ink} style={styles.repeatText}>{timing}</T>
             </View>
           )
-        ) : done && <Ionicons name="checkmark" size={18} color={p.forest} aria-hidden />}
+        ) : asleepSince ? <Ionicons name="moon-outline" size={18} color={p.muted} aria-hidden />
+          : done && <Ionicons name="checkmark" size={18} color={p.forest} aria-hidden />}
       </Pressable>
       {sheet && <NotDoneSheet task={task} onClose={() => setSheet(false)} />}
     </SwipeToLog>

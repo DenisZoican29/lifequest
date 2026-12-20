@@ -4,6 +4,7 @@ import { format, startOfWeek } from 'date-fns';
 
 import { addPeriod, daysBetween, fromLocalDate, toLocalDate } from './dates';
 import { canWarn, isDailyRule, isQuota, isUndated, periodContaining } from './recurrence';
+import { isAsleep, isAwake, sleepingSince, sleptDuring } from './sleep';
 import type { Goal, LocalDate, Milestone, Snapshot, TaskDefinition, TaskOccurrence, TaskType } from './types';
 
 export interface QuestItem {
@@ -66,8 +67,8 @@ export function quotaProgress(s: Snapshot, task: TaskDefinition, today: LocalDat
     times: rule.timesPerPeriod,
     daysLeft,
     periodLabel: periodLabel(rule.frequency, rule.interval),
-    // No warning in a partial first period (e.g. a weekly quest started on Saturday).
-    behind: multiDay && start >= task.dueAt && rule.timesPerPeriod - done > daysLeft,
+    // No warning in a partial period (e.g. a weekly quest started, or woken up, on Saturday).
+    behind: multiDay && start >= task.dueAt && !sleptDuring(task, start, end) && rule.timesPerPeriod - done > daysLeft,
   };
 }
 
@@ -83,9 +84,9 @@ export function questItem(s: Snapshot, o: TaskOccurrence, task: TaskDefinition, 
     quota,
     // A quota quest left open from an earlier period just carries on in the current one, and a
     // quest without a due date just stays available (a missed day leaves no backlog).
-    overdue: o.status === 'open' && dueInDays < 0 && !quota && !undated,
+    overdue: o.status === 'open' && dueInDays < 0 && !quota && !undated && !isAsleep(task),
   };
-  if (task.taskType === 'side' && task.active && o.status === 'open') item.warning = deadlineLevel(item, today);
+  if (task.taskType === 'side' && isAwake(task) && o.status === 'open') item.warning = deadlineLevel(item, today);
   return item;
 }
 
@@ -120,13 +121,13 @@ export function collapseQuota(items: QuestItem[]): QuestItem[] {
 /** Open main-quest occurrences due today or overdue. */
 export function questsDueToday(s: Snapshot, today: LocalDate, type: TaskType = 'main'): QuestItem[] {
   return join(s, (o) => o.status === 'open', today)
-    .filter((i) => i.task.taskType === type && i.task.active && i.dueInDays <= 0)
+    .filter((i) => i.task.taskType === type && isAwake(i.task) && i.dueInDays <= 0)
     .sort(byDue);
 }
 
 export function questsUpcoming(s: Snapshot, today: LocalDate, type: TaskType = 'main'): QuestItem[] {
   return join(s, (o) => o.status === 'open', today)
-    .filter((i) => i.task.taskType === type && i.task.active && i.dueInDays > 0)
+    .filter((i) => i.task.taskType === type && isAwake(i.task) && i.dueInDays > 0)
     .sort(byDue);
 }
 
@@ -140,7 +141,7 @@ export function questsCompleted(s: Snapshot, today: LocalDate, type?: TaskType):
 /** All open side quests (any due date), soonest first. Kept apart from roadmap progress (FR-09). */
 export function sideQuests(s: Snapshot, today: LocalDate): QuestItem[] {
   return join(s, (o) => o.status === 'open', today)
-    .filter((i) => i.task.taskType === 'side' && i.task.active)
+    .filter((i) => i.task.taskType === 'side' && isAwake(i.task))
     .sort(byDue);
 }
 
@@ -178,7 +179,7 @@ export function weekBounds(today: LocalDate): { start: LocalDate; end: LocalDate
 export function questBoard(s: Snapshot, today: LocalDate, range: BoardRange, type: TaskType = 'main'): QuestBoard {
   const { start, end } = range === 'today' ? { start: today, end: today } : weekBounds(today);
   const open = join(s, (o) => o.status === 'open', today)
-    .filter((i) => i.task.taskType === type && i.task.active)
+    .filter((i) => i.task.taskType === type && isAwake(i.task))
     .sort(byDue);
   const overdue: QuestItem[] = [];
   const todo: QuestItem[] = [];
@@ -212,6 +213,8 @@ export type LibraryFilter = 'all' | TaskType;
 export interface QuestLibrary {
   /** Active quests with an open occurrence (including ones scheduled for later), soonest first. */
   active: QuestItem[];
+  /** Sleeping quests, most recently put to sleep first. */
+  sleeping: QuestItem[];
   /** Active quests with nothing left to do: finished one-offs and date ranges. Newest completion first. */
   completed: QuestItem[];
   /** Archived quests, most recently archived first. */
@@ -229,7 +232,7 @@ export function questLibrary(s: Snapshot, today: LocalDate, filter: LibraryFilte
   const goals = new Map(s.goals.map((g) => [g.id, g.title]));
   const byTask = new Map<string, TaskOccurrence[]>();
   for (const o of s.occurrences) byTask.set(o.taskDefinitionId, [...(byTask.get(o.taskDefinitionId) ?? []), o]);
-  const out: QuestLibrary = { active: [], completed: [], archived: [] };
+  const out: QuestLibrary = { active: [], sleeping: [], completed: [], archived: [] };
   for (const task of s.tasks) {
     if (filter !== 'all' && task.taskType !== filter) continue;
     if (!matchesAll(`${task.title} ${task.goalId ? (goals.get(task.goalId) ?? '') : ''}`, query)) continue;
@@ -239,10 +242,12 @@ export function questLibrary(s: Snapshot, today: LocalDate, filter: LibraryFilte
       || { id: `none-${task.id}`, taskDefinitionId: task.id, scheduledFor: task.dueAt, status: 'skipped' as const };
     const item = questItem(s, shown, task, today);
     if (!task.active) out.archived.push(item);
+    else if (isAsleep(task)) out.sleeping.push(item);
     else if (open) out.active.push(item);
     else out.completed.push(item);
   }
   out.active.sort(byDue);
+  out.sleeping.sort((a, b) => sleepingSince(b.task)!.localeCompare(sleepingSince(a.task)!) || a.task.title.localeCompare(b.task.title));
   out.completed.sort((a, b) => (b.occurrence.completedAt ?? '').localeCompare(a.occurrence.completedAt ?? ''));
   out.archived.sort((a, b) => b.task.updatedAt.localeCompare(a.task.updatedAt));
   return out;
@@ -348,7 +353,7 @@ export function goalProgress(s: Snapshot, goalId: string): GoalProgress {
   const doneTasks = new Set(
     s.occurrences.filter((o) => oneOffIds.has(o.taskDefinitionId) && o.status === 'completed').map((o) => o.taskDefinitionId),
   );
-  const activeOneOffs = oneOffs.filter((t) => t.active || doneTasks.has(t.id));
+  const activeOneOffs = oneOffs.filter((t) => isAwake(t) || doneTasks.has(t.id));
   const done = milestones.filter((m) => m.completedAt).length + activeOneOffs.filter((t) => doneTasks.has(t.id)).length;
   const total = milestones.length + activeOneOffs.length;
   return { done, total, ratio: total === 0 ? 0 : done / total };
@@ -423,7 +428,7 @@ export interface DeadlineWarning {
   soon: number;
 }
 
-/** The Side quests tab indicator. Completed and archived quests are ignored (only open, active ones count). */
+/** The Side quests tab indicator. Completed, sleeping and archived quests are ignored (only open, active ones count). */
 export function sideQuestWarning(s: Snapshot, today: LocalDate): DeadlineWarning {
   let overdue = 0;
   let soon = 0;

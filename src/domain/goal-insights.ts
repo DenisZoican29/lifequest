@@ -5,13 +5,14 @@
  * 1 per day, a one-off means 1 by its due date. Each of the quest's periods scores
  * min(done, target) / target. A period only counts once it is over, except that a period
  * already kept counts early (and a multi-day one that can no longer be kept counts as missed).
- * Partial periods (the quest started or was archived mid-period) only count when kept,
- * so starting on a Saturday never makes you look behind.
+ * Partial periods (the quest started, slept or was archived mid-period) only count when kept,
+ * so starting on a Saturday never makes you look behind. A sleeping quest is left out of the status.
  */
 import { startOfWeek } from 'date-fns';
 
 import { addPeriod, daysBetween, fromLocalDate, toLocalDate } from './dates';
 import { periodContaining } from './recurrence';
+import { isAsleep, isAwake, sleptDuring } from './sleep';
 import type { Goal, LocalDate, Snapshot, TaskDefinition } from './types';
 
 /** At or above: on track. */
@@ -33,6 +34,7 @@ export type GoalHealth =
   | 'falling-behind'
   | 'getting-started'
   | 'no-quests'
+  | 'sleeping'
   | 'past-deadline'
   | 'completed'
   | 'archived';
@@ -135,7 +137,7 @@ export function questPeriods(task: TaskDefinition, completions: LocalDate[], tod
     const over = w.end < today && w.end <= end;
     const current = w.start <= today && today <= w.end;
     const lost = current && task.active && w.times - done > daysBetween(today, w.end) + 1;
-    if (!task.active && kept < w.times) return [];
+    if ((!task.active || sleptDuring(task, w.start, w.end)) && kept < w.times) return [];
     if (over || kept >= w.times || lost) return [{ start: w.start, end: w.end, target: w.times, done, kept, on: minDate(w.end, today) }];
     return [];
   }
@@ -143,7 +145,7 @@ export function questPeriods(task: TaskDefinition, completions: LocalDate[], tod
   if (!task.recurrence) {
     const c = completions[0];
     if (c) return [{ start: activeFrom, end: task.dueAt, target: 1, done: 1, kept: 1, on: c }];
-    if (task.active && !task.noDueDate && task.dueAt < today && task.dueAt <= end) {
+    if (isAwake(task) && !task.noDueDate && task.dueAt < today && task.dueAt <= end) {
       return [{ start: activeFrom, end: task.dueAt, target: 1, done: 0, kept: 0, on: task.dueAt }];
     }
     return [];
@@ -161,7 +163,7 @@ export function questPeriods(task: TaskDefinition, completions: LocalDate[], tod
     const whole = p.start >= activeFrom && p.end <= activeTo && p.end < today;
     const current = p.start <= today && today <= p.end;
     const lost = current && multiDay && task.active && p.start >= activeFrom && target - done > daysBetween(today, p.end) + 1;
-    if (whole || kept >= target || lost) {
+    if (kept >= target || ((whole || lost) && !sleptDuring(task, p.start, p.end))) {
       out.push({ start: p.start, end: p.end, target, done, kept, on: minDate(p.end, today) });
     }
     cursor = addPeriod(p.end, 'day', 1);
@@ -193,10 +195,11 @@ function weekOf(per: { periods: PlanPeriod[] }[], start: LocalDate, current: boo
   return { start, ratio: mean(ratios), kept, planned, current };
 }
 
-export function healthOf(goal: Goal, today: LocalDate, consistency: number | null, hasQuests: boolean, settled: boolean): GoalHealth {
+export function healthOf(goal: Goal, today: LocalDate, consistency: number | null, hasQuests: boolean, settled: boolean, allAsleep = false): GoalHealth {
   if (goal.status === 'completed') return 'completed';
   if (goal.status === 'archived') return 'archived';
   if (goal.deadline && today > goal.deadline) return 'past-deadline';
+  if (allAsleep) return 'sleeping';
   if (!hasQuests) return 'no-quests';
   if (consistency === null) return 'getting-started';
   if (consistency >= ON_TRACK) return 'on-track';
@@ -236,7 +239,7 @@ export function goalInsights(s: Snapshot, goal: Goal, today: LocalDate): GoalIns
   const questCompletions = per
     .filter((q) => q.task.active || q.totalDone > 0)
     .map(({ task, totalDone, recentDone }) => ({ task, totalDone, recentDone }));
-  const consistency = mean(quests.flatMap((q) => (q.ratio === null ? [] : [q.ratio])));
+  const consistency = mean(quests.flatMap((q) => (q.ratio === null || isAsleep(q.task) ? [] : [q.ratio])));
 
   // Weeks: every week since the goal began (for streaks), the last HISTORY_WEEKS for the chart.
   const thisWeek = monday(end);
@@ -280,11 +283,12 @@ export function goalInsights(s: Snapshot, goal: Goal, today: LocalDate): GoalIns
 
   const settled = !!firstDay && daysBetween(firstDay, end) >= SETTLE_DAYS;
   const hasQuests = tasks.some((t) => t.active) || done.length > 0;
+  const allAsleep = tasks.some((t) => t.active && isAsleep(t)) && !tasks.some(isAwake);
 
   const daysLeft = goal.deadline ? daysBetween(today, goal.deadline) : undefined;
   const span = goal.deadline ? Math.max(1, daysBetween(start, goal.deadline)) : 0;
   return {
-    health: healthOf(goal, today, consistency, hasQuests, settled),
+    health: healthOf(goal, today, consistency, hasQuests, settled, allAsleep),
     consistency,
     quests,
     questCompletions,

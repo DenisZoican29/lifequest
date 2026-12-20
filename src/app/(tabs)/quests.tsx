@@ -14,7 +14,7 @@ const toFilter = (v?: string): LibraryFilter | undefined => (v === 'side' || v =
 /**
  * Quests library (addendum A4 §2): every quest, one row each, opening on **All**. **Main quests**
  * and **Side quests** filter by type, and **Find a quest** searches titles and linked goals.
- * Active quests come first; finished one-time quests and archived ones sit in collapsed sections.
+ * Active quests come first; sleeping, finished one-time and archived quests sit in collapsed sections.
  * Today holds the daily list and that day's activity.
  */
 export default function Quests() {
@@ -29,13 +29,14 @@ export default function Quests() {
     if (v) setFilter(v);
   }
   const [query, setQuery] = useState('');
+  const [showSleeping, setShowSleeping] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
   const s = useStore((st) => st.snapshot);
   const today = useToday();
   const library = questLibrary(s, today, filter, query);
-  const total = library.active.length + library.completed.length + library.archived.length;
+  const total = library.active.length + library.sleeping.length + library.completed.length + library.archived.length;
   const searching = query.trim() !== '';
   const hasAny = s.tasks.some((t) => filter === 'all' || t.taskType === filter);
   const warning = sideQuestWarning(s, today);
@@ -90,6 +91,14 @@ export default function Quests() {
             <T kind="small">{searching ? `No active ${kind} match.` : `No active ${kind}.`}</T>
           )}
           <Section
+            title="Sleeping"
+            items={library.sleeping}
+            open={showSleeping || (searching && library.active.length === 0)}
+            onToggle={() => setShowSleeping((v) => !v)}
+            today={today}
+            showType={filter === 'all'}
+          />
+          <Section
             title="Completed one-time quests"
             items={library.completed}
             open={showCompleted || (searching && library.active.length === 0)}
@@ -100,7 +109,7 @@ export default function Quests() {
           <Section
             title="Archived"
             items={library.archived}
-            open={showArchived || (searching && library.active.length === 0 && library.completed.length === 0)}
+            open={showArchived || (searching && library.active.length === 0 && library.sleeping.length === 0 && library.completed.length === 0)}
             onToggle={() => setShowArchived((v) => !v)}
             today={today}
             showType={filter === 'all'}
@@ -111,7 +120,7 @@ export default function Quests() {
   );
 }
 
-/** A collapsed secondary list (finished one-time quests, archived quests) with its count. */
+/** A collapsed secondary list (sleeping, finished one-time and archived quests) with its count. */
 function Section({ title, items, open, onToggle, today, showType }: {
   title: string;
   items: QuestItem[];

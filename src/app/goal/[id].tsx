@@ -8,6 +8,7 @@ import { fromLocalDate } from '@/domain/dates';
 import { goalInsights, type QuestCompletions, type QuestStanding } from '@/domain/goal-insights';
 import { goalSlots } from '@/domain/goal-share';
 import { questItem, type QuestItem } from '@/domain/selectors';
+import { isAsleep } from '@/domain/sleep';
 import type { Snapshot } from '@/domain/types';
 import { useStore, useToday } from '@/state/store';
 import { Mascot } from '@/ui/art';
@@ -212,7 +213,7 @@ function QuestBreakdown({ quests, goalTitle, onAdd }: { quests: QuestCompletions
             <Row style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
               <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>
                 <T kind="bodyStrong">{task.title}</T>
-                {!task.active && <T kind="meta">Archived</T>}
+                {(!task.active || isAsleep(task)) && <T kind="meta">{task.active ? 'Sleeping' : 'Archived'}</T>}
               </View>
               <T kind="small">{counts[range]} done</T>
             </Row>
@@ -266,10 +267,10 @@ function LinkedQuest({ standing, item, today }: { standing: QuestStanding; item?
         <Row style={{ justifyContent: 'space-between' }}>
           <T kind="meta">Last 4 weeks</T>
           <T kind="meta" color={p.ink} style={{ fontFamily: font.bold }}>
-            {ratio === null ? 'Nothing due yet' : `${kept} of ${planned} kept`}
+            {isAsleep(task) ? 'Not counted while sleeping' : ratio === null ? 'Nothing due yet' : `${kept} of ${planned} kept`}
           </T>
         </Row>
-        <ProgressBar ratio={ratio ?? 0} height={6} />
+        {!isAsleep(task) && <ProgressBar ratio={ratio ?? 0} height={6} />}
       </View>
     </View>
   );

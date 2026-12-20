@@ -80,6 +80,13 @@ const HEALTH: Record<GoalHealth, HealthStyle> = {
     icon: 'add-circle-outline',
     message: 'Link a quest to this goal so we can show how you are doing.',
   },
+  sleeping: {
+    label: 'Sleeping',
+    chip: 'neutral',
+    card: 'cream',
+    icon: 'moon-outline',
+    message: "This goal's quests are sleeping. Wake one up to carry on.",
+  },
   'past-deadline': {
     label: 'Deadline passed',
     chip: 'overdue',

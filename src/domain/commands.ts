@@ -3,12 +3,13 @@
  * They never touch storage; the repository applies a ChangeSet atomically and
  * re-checks its guards inside the transaction (FR-16, spec §5 "Concurrency").
  */
-import { addPeriod, isLocalDate } from './dates';
+import { addPeriod, daysBetween, isLocalDate } from './dates';
 import { allowanceFor, coinBalance } from './economy';
 import { newId } from './ids';
 import { GOAL_COLOR_COUNT } from './goal-share';
 import { questIconPreset, type QuestIcon } from './quest-mark';
 import { canWarn, isDailyRule, isQuota, nextDueDate, nextQuotaDate, periodContaining } from './recurrence';
+import { endSleep, isAsleep, sleepingSince } from './sleep';
 import { isQuestColor } from './types';
 import type {
   AppSelection,
@@ -394,10 +395,55 @@ export function restoreTask(s: Snapshot, clock: Clock, id: string): ChangeSet {
   const scheduledFor = task.dueAt > today ? task.dueAt : today;
   return changes({
     put: {
-      tasks: [{ ...task, active: true, dueAt: task.recurrence ? scheduledFor : task.dueAt, updatedAt: clock.now().toISOString() }],
+      tasks: [{ ...task, naps: endSleep(task, today), active: true, dueAt: task.recurrence ? scheduledFor : task.dueAt, updatedAt: clock.now().toISOString() }],
       occurrences: [{ id: newId(), taskDefinitionId: task.id, scheduledFor, status: 'open' }],
     },
   });
+}
+
+/** Puts an unfinished quest to sleep: it stops being due and stops counting until it wakes up. */
+export function sleepTask(s: Snapshot, clock: Clock, id: string): ChangeSet {
+  const task = find(s.tasks, id, 'Task');
+  if (isAsleep(task)) throw new DomainError('invalid', 'This quest is already sleeping.');
+  if (!task.active || !s.occurrences.some((o) => o.taskDefinitionId === id && o.status === 'open')) {
+    throw new DomainError('invalid', 'Only active quests can be put to sleep.');
+  }
+  return changes({
+    put: { tasks: [{ ...task, naps: [...(task.naps ?? []), { from: clock.today() }], updatedAt: clock.now().toISOString() }] },
+  });
+}
+
+/**
+ * Wakes a sleeping quest. Nothing is overdue because of the sleep: a date that passed moves to
+ * today, or to the next slot of a fixed schedule. A date range that ended meanwhile gets back the
+ * days it had left when it went to sleep.
+ */
+export function wakeTask(s: Snapshot, clock: Clock, id: string): ChangeSet {
+  const task = find(s.tasks, id, 'Task');
+  const since = sleepingSince(task);
+  if (!task.active || !since) throw new DomainError('invalid', 'This quest is already awake.');
+  const today = clock.today();
+  const rule = task.recurrence;
+  const yesterday = addPeriod(today, 'day', -1);
+  const next = rule && !isQuota(rule) && rule.anchorPolicy === 'calendar' ? nextDueDate(rule, task.dueAt, yesterday, yesterday) : today;
+  const passed = s.occurrences.filter((o) => o.taskDefinitionId === id && o.status === 'open' && o.scheduledFor < today);
+
+  let window = task.window;
+  if (window && window.end < today && since <= window.end) {
+    const daysLeft = daysBetween(since > window.start ? since : window.start, window.end);
+    window = { ...window, end: addPeriod(today, 'day', daysLeft) };
+  }
+  const oneOffPassed = !rule && !window && passed.length > 0 && task.dueAt < today;
+  return changes({
+    put: {
+      tasks: [{ ...task, window, naps: endSleep(task, today), dueAt: oneOffPassed ? today : task.dueAt, updatedAt: clock.now().toISOString() }],
+      occurrences: passed.map((o) => ({ ...o, scheduledFor: next })),
+    },
+  });
+}
+
+function requireAwake(task: TaskDefinition): void {
+  if (isAsleep(task)) throw new DomainError('invalid', 'This quest is sleeping. Wake it up first.');
 }
 
 export const occurrenceRewardKey =(occurrenceId: string) => `occurrence:${occurrenceId}`;
@@ -439,6 +485,7 @@ export function completeOccurrence(s: Snapshot, clock: Clock, occurrenceId: stri
   const occ = find(s.occurrences, occurrenceId, 'Quest');
   if (occ.status !== 'open') throw new DomainError('already-completed', 'This quest is already done.');
   const task = find(s.tasks, occ.taskDefinitionId, 'Task');
+  requireAwake(task);
   const now = clock.now().toISOString();
   const today = clock.today();
   const key = occurrenceRewardKey(occ.id);
@@ -474,6 +521,7 @@ export function skipOccurrence(s: Snapshot, clock: Clock, occurrenceId: string):
   const occ = find(s.occurrences, occurrenceId, 'Quest');
   if (occ.status !== 'open') throw new DomainError('already-completed', 'This quest is already closed.');
   const task = find(s.tasks, occ.taskDefinitionId, 'Task');
+  requireAwake(task);
   if (!task.recurrence) throw new DomainError('invalid', 'Only repeating quests can be skipped.');
   return changes({
     put: { occurrences: [{ ...occ, status: 'skipped' }, ...followUp(task, occ, clock.today(), Infinity)] },
@@ -490,6 +538,7 @@ export const MAX_SNOOZE_DAYS = 365;
 export function snoozeOccurrence(s: Snapshot, clock: Clock, occurrenceId: string, days: number): ChangeSet {
   const occ = find(s.occurrences, occurrenceId, 'Quest');
   if (occ.status !== 'open') throw new DomainError('already-completed', 'This quest is already closed.');
+  requireAwake(find(s.tasks, occ.taskDefinitionId, 'Task'));
   if (!Number.isInteger(days) || days < 1 || days > MAX_SNOOZE_DAYS) throw new DomainError('invalid', `Snooze must be 1–${MAX_SNOOZE_DAYS} days.`);
   return changes({
     put: { occurrences: [{ ...occ, scheduledFor: addPeriod(clock.today(), 'day', days) }] },

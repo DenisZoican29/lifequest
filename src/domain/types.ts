@@ -75,6 +75,12 @@ export interface TargetWindow {
   times: number;
 }
 
+/** Days a quest slept: from `from` up to, but not including, `until`. No `until` = still asleep. */
+export interface SleepSpan {
+  from: LocalDate;
+  until?: LocalDate;
+}
+
 export interface TaskDefinition {
   id: string;
   title: string;
@@ -102,6 +108,8 @@ export interface TaskDefinition {
    * deadline (unset = 1, "today or tomorrow"; 0 = on the day). In-app only in the POC.
    */
   reminderDaysBefore?: number;
+  /** Sleep mode (see `sleep.ts`), oldest first. */
+  naps?: SleepSpan[];
   active: boolean;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;

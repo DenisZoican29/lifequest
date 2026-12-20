@@ -15,6 +15,7 @@ import { goalColor, TerritoryMap } from './goal-charts';
 import { GoalMark } from './goal-mark';
 import { font, radius, space, usePalette } from './theme';
 import { healthStyle } from './visuals';
+import { isAwake } from '@/domain/sleep';
 
 const PRESETS: { value: '7d' | '4w'; label: string }[] = [
   { value: '7d', label: 'Last 7 days' },
@@ -54,7 +55,7 @@ export function GoalsOverview() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const calendarActive = typeof range === 'object' || range === 'all';
   const data = useMemo(() => goalShares(s, today, range, 'active'), [s, today, range]);
-  const unlinkedQuests = s.tasks.filter((t) => t.active && t.taskType === 'main' && !t.goalId).length;
+  const unlinkedQuests = s.tasks.filter((t) => isAwake(t) && t.taskType === 'main' && !t.goalId).length;
   const rangeWord = rangeWordFor(range);
 
   // Keep the chosen goal while it has a territory; otherwise the leading one. None when nothing was done.

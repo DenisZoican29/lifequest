@@ -11,13 +11,16 @@ import {
   nextDueOf,
   restoreTask,
   skipOccurrence,
+  sleepTask,
   snoozeOccurrence,
   updateTask,
+  wakeTask,
   type TaskInput,
 } from '@/domain/commands';
 import { addPeriod, daysBetween, fromLocalDate, isLocalDate, type Clock } from '@/domain/dates';
 import { questIconPreset, type QuestIcon } from '@/domain/quest-mark';
 import { canWarn, isUndated } from '@/domain/recurrence';
+import { sleepingSince } from '@/domain/sleep';
 import { isQuestColor, type ChangeSet, type QuestColor, type Snapshot, type TaskType } from '@/domain/types';
 import { quotaProgress } from '@/domain/selectors';
 import { useStore, useToday } from '@/state/store';
@@ -171,17 +174,19 @@ export default function TaskForm() {
   );
 
   const selectedGoal = goals.find((goal) => goal.id === goalId);
+  const asleepSince = existing?.active ? sleepingSince(existing) : undefined;
   const status: { tone: ChipTone; label: string } = !existing?.active
     ? { tone: 'plain', label: 'Archived' }
+    : asleepSince ? { tone: 'plain', label: `Sleeping since ${dayLabel(asleepSince)}` }
     : !open ? { tone: 'done', label: 'Completed' }
     : quota ? quotaChip(quota)
     : wasUndated ? { tone: 'neutral', label: open.scheduledFor > today ? `Available from ${dayLabel(open.scheduledFor)}` : 'Available · No due date' }
     : open.scheduledFor < today ? { tone: 'overdue', label: 'Overdue' }
     : { tone: 'neutral', label: `Due · ${dayLabel(open.scheduledFor)}` };
-  const next = open && quota && open.scheduledFor > today
+  const next = open && !asleepSince && quota && open.scheduledFor > today
     ? `${existing?.window ? 'Starts' : 'Next'} · ${dayLabel(open.scheduledFor)}`
     : undefined;
-  const activityExpanded = activityOpen ?? (existing?.active === false || !!quota?.missed);
+  const activityExpanded = activityOpen ?? (existing?.active === false || !!asleepSince || !!quota?.missed);
   const questTypeLabel = isSide ? 'side quest' : 'quest';
 
   return (
@@ -288,6 +293,11 @@ export default function TaskForm() {
                 <T kind="small">Restoring adds it back to your quests. Due {dayLabel(existing.dueAt > today ? existing.dueAt : today)}.</T>
                 <Button title="Restore quest" icon="refresh" kind="secondary" compact disabled={saving} onPress={() => act((st, c) => restoreTask(st, c, existing.id), 'Quest restored', true)} />
               </>
+            ) : asleepSince ? (
+              <>
+                <T kind="small">Not due and not counted in your stats while it sleeps. Nothing will be overdue when you wake it up.</T>
+                <Button title="Wake up" icon="sunny-outline" kind="secondary" compact disabled={saving} onPress={() => act((st, c) => wakeTask(st, c, existing.id), 'Quest is awake', true)} />
+              </>
             ) : open ? (
               <>
                 {quota?.missed ? (
@@ -316,6 +326,17 @@ export default function TaskForm() {
                       />
                     )}
                   </>
+                )}
+                {!quota?.missed && (
+                  <Button
+                    title="Put to sleep"
+                    accessibilityLabel="Put to sleep. It won't be due or count in your stats until you wake it up"
+                    icon="moon-outline"
+                    kind="tertiary"
+                    compact
+                    disabled={saving}
+                    onPress={() => act((st, c) => sleepTask(st, c, existing.id), 'Sleeping · find it under Quests', true)}
+                  />
                 )}
               </>
             ) : null}
