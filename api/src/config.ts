@@ -13,6 +13,8 @@ export interface ApiConfig {
   cosmosEndpoint: string;
   database: string;
   container: string;
+  /** Sign-in passes (docs/spec-azure-sync.md §3a). */
+  sessionsContainer: string;
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): ApiConfig {
@@ -30,5 +32,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cosmosEndpoint: need('COSMOS_ENDPOINT'),
     database: env.COSMOS_DATABASE?.trim() || 'lifequest',
     container: env.COSMOS_CONTAINER?.trim() || 'userdata',
+    sessionsContainer: env.COSMOS_SESSIONS_CONTAINER?.trim() || 'sessions',
   };
 }
