@@ -8,12 +8,20 @@ import { socialApi } from '@/social/api';
 import { azureStore } from '@/sync/azure';
 import { SyncEngine, type ConnectMode, type SyncState } from '@/sync/engine';
 import { sessionApi } from '@/sync/session-api';
-import { createSyncStorage } from '@/sync/sync-storage';
 
+import { deviceStorage } from './device-storage';
+import { loadSignInNudge, resetSignInNudge, restSignInNudge, useSignInNudge } from './sign-in-nudge';
 import { onLocalChange, useStore } from './store';
 
-/** Sync status for the UI (Settings, onboarding). */
-export const useSync = create<SyncState>(() => ({ status: 'off' }));
+/** Sync status for the UI (Settings, onboarding, Today). Until `loaded`, "off" can also mean "not read yet". */
+export const useSync = create<SyncState & { loaded?: boolean }>(() => ({ status: 'off' }));
+
+/** Signed out after closing Today's sign-in card: Settings keeps a dot until this device is backed up (FR-S8). */
+export function useNotBackedUp(): boolean {
+  const signedOut = useSync((s) => !!s.loaded && s.status === 'off');
+  const closed = useSignInNudge((n) => (n.rest?.closed ?? 0) > 0);
+  return signedOut && closed;
+}
 
 /** "iPhone · Safari", "Windows · Chrome": saved with each cloud copy. */
 function deviceName(): string {
@@ -26,10 +34,8 @@ function deviceName(): string {
   return browser ? `${os} · ${browser}` : os;
 }
 
-const storage = createSyncStorage();
-
 /** The signed-in session: a LifeQuest pass that stays on this device (docs/spec-azure-sync.md §3a). */
-export const auth = new Auth(storage, {
+export const auth = new Auth(deviceStorage, {
   api: sessionApi(),
   device: deviceName(),
   // Only to upgrade a sign-in stored before passes, without asking for a new email code.
@@ -37,10 +43,10 @@ export const auth = new Auth(storage, {
 });
 
 export const sync = new SyncEngine({
-  storage,
+  storage: deviceStorage,
   transact: (change) => useStore.getState().transact(change),
   current: () => useStore.getState().snapshot,
-  onState: (state) => useSync.setState(state, true),
+  onState: (state) => useSync.setState({ ...state, loaded: true }, true),
   device: deviceName(),
   remote: () => azureStore(() => auth.getAccessToken()),
 });
@@ -84,8 +90,17 @@ export async function finishConnect(account: Account, mode: ConnectMode): Promis
   }
 }
 
-/** Stops syncing and forgets the sign-in. Data stays on this device and in the cloud (FR-S4). */
+/**
+ * Stops syncing and forgets the sign-in. Data stays on this device and in the cloud (FR-S4). It was a
+ * choice, so Today doesn't ask to sign in again right away (FR-S8).
+ */
 export async function signOut(): Promise<void> {
+  await restSignInNudge();
+  await cancelSignIn();
+}
+
+/** Drops a sign-in the person didn't finish. Today's card stays: they were trying to sign in. */
+export async function cancelSignIn(): Promise<void> {
   await sync.disconnect();
   await auth.signOut();
 }
@@ -96,6 +111,7 @@ export async function signOut(): Promise<void> {
  */
 export async function signOutEverywhere(): Promise<void> {
   await auth.signOutEverywhere();
+  await restSignInNudge();
   await sync.disconnect();
 }
 
@@ -113,6 +129,7 @@ export async function deleteAllData(): Promise<void> {
   else await sync.disconnect();
   await auth.signOut();
   await useStore.getState().eraseAll();
+  await resetSignInNudge();
 }
 
 /** While the app is open and visible, check this often for changes from other devices. */
@@ -125,6 +142,7 @@ export function startSync() {
   started = true;
   onLocalChange(() => sync.schedule());
   void sync.start();
+  void loadSignInNudge();
 
   const visible = () => (Platform.OS === 'web' ? globalThis.document?.visibilityState !== 'hidden' : AppState.currentState === 'active');
   // Leaving the app saves a change still waiting for its sync, instead of on the next open.

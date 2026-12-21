@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { router, type Href } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { fromLocalDate } from '@/domain/dates';
 import { allowanceFor, coinBalance, enabledApps } from '@/domain/economy';
@@ -9,6 +9,7 @@ import { companionMood, questBoard, sideQuestWarning, todayProgress } from '@/do
 import { sprigNote } from '@/social/feed';
 import { useFriends } from '@/state/friends';
 import { useStore, useToday } from '@/state/store';
+import { useNotBackedUp } from '@/state/sync';
 import { Coin } from '@/ui/art';
 import {
   Button,
@@ -22,6 +23,7 @@ import {
   UnderlineTabs,
 } from '@/ui/components';
 import { QuestListCard, QuestRows } from '@/ui/quest-row';
+import { SignInNudge } from '@/ui/sync-card';
 import { insetFocus, space, usePalette } from '@/ui/theme';
 import { TodayTrail } from '@/ui/today-trail';
 
@@ -42,6 +44,7 @@ export default function Today() {
   const [tab, setTab] = useState<TodayTab>('main');
   const [showCompleted, setShowCompleted] = useState(false);
   const [expandedOn, setExpandedOn] = useState<string>();
+  const completedToggle = useRef<ComponentRef<typeof View>>(null);
   const day = allowanceFor(s, today);
   const balance = coinBalance(s.wallet);
   const screenTimeReady = enabledApps(s.apps).length > 0;
@@ -83,6 +86,7 @@ export default function Today() {
   const friends = useFriends();
   const note = friends.refreshError || !friends.me ? undefined : sprigNote(friends.events, today);
   const requests = friends.people.received.length;
+  const notBackedUp = useNotBackedUp();
   // Typed routes list this page as /friends/index; /friends is the same screen.
   const FRIENDS = '/friends' as Href;
 
@@ -92,6 +96,7 @@ export default function Today() {
         title={format(date, 'EEEE')}
         date={`${format(date, 'd MMMM')}${s.settings.dayOffset ? ' · simulated' : ''}`}
         onSettings={() => router.push('/settings')}
+        settingsDot={notBackedUp}
         onOpenFriends={() => router.push(FRIENDS)}
         friendRequests={requests}
         progress={progress}
@@ -182,8 +187,13 @@ export default function Today() {
         </View>
       )}
 
+      <SignInNudge onClosed={() => {
+        if (Platform.OS === 'web') (completedToggle.current as unknown as HTMLElement | null)?.focus();
+      }} />
+
       <QuestListCard>
         <Pressable
+          ref={completedToggle}
           accessibilityRole="button"
           accessibilityLabel={`Completed today, ${completedCount} ${completedCount === 1 ? 'completion' : 'completions'}`}
           aria-expanded={showCompleted}

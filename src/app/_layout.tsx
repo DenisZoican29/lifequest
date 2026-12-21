@@ -10,6 +10,7 @@ import { finishRedirectSignIn, useSignInOutcome } from '@/state/sign-in';
 import { useStore } from '@/state/store';
 import { startSync } from '@/state/sync';
 import { Button, Ionicons, T } from '@/ui/components';
+import { SignInOutcomeHost } from '@/ui/sync-card';
 import { font, SHELL_WIDTH, TOUCH, useIsDark, usePalette } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
 
@@ -26,7 +27,10 @@ function SignInReturn({ onboarded }: { onboarded: boolean }) {
     // Cleared inside the timer: clearing it first would re-run this effect and cancel the timer.
     const id = setTimeout(() => {
       useSignInOutcome.setState({ returnTo: undefined });
-      if (onboarded && returnTo !== '/' && !returnTo.startsWith('/onboarding')) router.push(returnTo as Href);
+      if (!onboarded) return;
+      // The router still holds the address the sign-in service sent back, code included.
+      router.replace('/');
+      if (returnTo !== '/' && !returnTo.startsWith('/onboarding')) router.push(returnTo as Href);
     }, 0);
     return () => clearTimeout(id);
   }, [returnTo, onboarded, router]);
@@ -146,6 +150,7 @@ export default function RootLayout() {
           <Stack.Screen name="auth" options={{ headerShown: false, animation: 'none' }} />
         </Stack>
         <SignInReturn onboarded={onboarded} />
+        <SignInOutcomeHost />
         <ToastHost />
       </Shell>
     </ThemeProvider>

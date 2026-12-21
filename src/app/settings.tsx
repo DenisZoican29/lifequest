@@ -15,7 +15,7 @@ import { SyncCard } from '@/ui/sync-card';
 import { usePalette } from '@/ui/theme';
 import { toast } from '@/ui/toast';
 
-/** Settings (addendum A4 §5): Appearance, Screen time (allowance, apps, prices) and Data. */
+/** Settings (addendum A4 §5): Sync, Appearance, Screen time (allowance, apps, prices) and Data. */
 export default function Settings() {
   const s = useStore((st) => st.snapshot);
   const run = useStore((st) => st.run);
@@ -72,6 +72,10 @@ export default function Settings() {
 
   return (
     <Screen edges={['bottom']}>
+      {/* First, so the "not backed up" dot on Today leads straight to it. */}
+      <SectionLabel>Sync</SectionLabel>
+      <SyncCard />
+
       <SectionLabel>Appearance</SectionLabel>
       <Segmented<ThemePreference>
         value={s.settings.theme}
@@ -125,9 +129,6 @@ export default function Settings() {
         ))}
         <Button title="Save prices" kind="secondary" compact onPress={saveOffers} style={{ alignSelf: 'flex-start' }} />
       </Card>
-
-      <SectionLabel>Sync</SectionLabel>
-      <SyncCard />
 
       <SectionLabel>Friends</SectionLabel>
       <Card>

@@ -51,7 +51,8 @@ export function Screen({
         contentContainerStyle={{ flexGrow: 1, paddingBottom: tabs ? TAB_BAR_SPACE : footer ? space.lg : space.xxl }}
         automaticallyAdjustKeyboardInsets={Platform.OS === 'ios' && footer ? true : undefined}
         keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: p.canvas }}>
+        // Web: keyboard focus scrolls to clear of the floating tab bar, not under it.
+        style={[{ backgroundColor: p.canvas }, tabs && Platform.OS === 'web' && ({ scrollPaddingBottom: TAB_BAR_SPACE } as ViewStyle)]}>
         {hero}
         <View style={styles.column}>{children}</View>
       </ScrollView>

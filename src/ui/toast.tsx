@@ -34,7 +34,8 @@ export function ToastHost() {
   const { notice, id, hide } = useToast();
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(hide, notice.kind === 'toast' ? 2600 : notice.onUndo ? UNDO_MS : 3200);
+    // Long messages stay longer, so there is time to read them.
+    const timer = setTimeout(hide, notice.kind === 'toast' ? Math.max(2600, notice.message.length * 80) : notice.onUndo ? UNDO_MS : 3200);
     return () => clearTimeout(timer);
   }, [id, notice, hide]);
 

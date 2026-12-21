@@ -19,10 +19,12 @@ const photoInk = '#F5FAF3';
 const photoMuted = '#DEEBE0';
 const blurMethod = 'dimezisBlurViewSdk31Plus';
 
-export function TodayTrail({ title, date, onSettings, onOpenFriends, friendRequests = 0, progress, mood, side, friendMessage, onFriends, children }: {
+export function TodayTrail({ title, date, onSettings, settingsDot = false, onOpenFriends, friendRequests = 0, progress, mood, side, friendMessage, onFriends, children }: {
   title: string;
   date: string;
   onSettings: () => void;
+  /** A dot on Settings while this device's progress isn't backed up (FR-S8). */
+  settingsDot?: boolean;
   /** Opens Friends from the icon beside Settings. */
   onOpenFriends?: () => void;
   /** Incoming friend requests, shown as a badge on the Friends icon. */
@@ -72,10 +74,11 @@ export function TodayTrail({ title, date, onSettings, onOpenFriends, friendReque
           )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Settings"
+            accessibilityLabel={settingsDot ? 'Settings, not backed up' : 'Settings'}
             onPress={onSettings}
             style={({ pressed }) => [styles.settings, pressed && styles.pressed]}>
             <Ionicons name="settings-outline" size={20} color={photoInk} aria-hidden />
+            {settingsDot && <View style={[styles.dot, { backgroundColor: p.gold, borderColor: '#172D23' }]} />}
           </Pressable>
         </View>
         {friendMessage && onFriends && (
@@ -237,6 +240,7 @@ const styles = StyleSheet.create({
     position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, paddingHorizontal: 5,
     borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
   },
+  dot: { position: 'absolute', top: -4, right: -4, width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: -36, marginHorizontal: space.lg },
   progressGlass: { flex: 1, borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },

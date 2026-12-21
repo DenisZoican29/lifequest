@@ -23,6 +23,9 @@ Every push to `master` runs `.github/workflows/deploy.yml`: tests, `expo export 
 `app.json` sets `experiments.baseUrl` to `/lifequest`. This setting only affects the export; `npm run web` still serves from `/`.
 Data lives in each browser's IndexedDB, so the live site, localhost and your phone each keep separate quests.
 
+Signing in is optional. After quests are done on 3 different days, Today offers an account so the progress is backed up.
+Closing that card hides it for 7 days, then 30, and leaves a dot on Settings until the person signs in (FR-S8 in [`docs/spec-azure-sync.md`](docs/spec-azure-sync.md)).
+
 ## Goals and the roadmap
 
 See [`docs/spec-goals-roadmap.md`](docs/spec-goals-roadmap.md) (spec addendum A1).

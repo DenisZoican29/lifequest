@@ -96,13 +96,14 @@ export async function finishRedirectSignIn(): Promise<void> {
     return;
   }
   let tokens: Tokens;
+  useSignInOutcome.setState({ busy: true });
   try {
     tokens = await exchangeCodeAsync(
       { clientId: CLOUD.clientId, code, redirectUri: pending.redirectUri, extraParams: { code_verifier: pending.codeVerifier } },
       DISCOVERY,
     );
   } catch {
-    useSignInOutcome.setState({ error: "Signing in didn't finish. Try again." });
+    useSignInOutcome.setState({ busy: false, error: "Signing in didn't finish. Try again." });
     return;
   }
   await finishWithTokens(tokens);
