@@ -58,7 +58,7 @@ export function QuestHistory({ today, selected, onChange }: {
             const color = active ? p.onForest : p.ink;
             const label = `${format(local, 'EEEE, d MMMM yyyy')}${date === today ? ', today' : ''}, ${count} ${count === 1 ? 'log' : 'logs'}`;
             return (
-              <Pressable key={date} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }}
+              <Pressable key={date} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-pressed={active}
                 onPress={() => onChange(date)}
                 style={({ pressed }) => [styles.day, active && { backgroundColor: p.forest }, pressed && styles.pressed]}>
                 <T kind="meta" color={active ? color : p.muted} numberOfLines={1}>{format(local, 'EEEEEE')}</T>

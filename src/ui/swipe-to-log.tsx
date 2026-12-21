@@ -112,7 +112,7 @@ export function SwipeToLog({
       {enabled && (
         <Animated.View style={[StyleSheet.absoluteFill, styles.track, { backgroundColor: armed ? p.forest : p.mint, opacity: reveal }]}>
           <Ionicons name={armed ? 'checkmark-circle' : 'add-circle-outline'} size={22} color={armed ? p.onForest : p.forest} />
-          <T kind="bodyStrong" color={armed ? p.onForest : p.forest} style={{ fontFamily: font.bold }}>
+          <T kind="bodyStrong" color={armed ? p.onForest : p.onMint} style={{ fontFamily: font.bold }}>
             {armed ? 'Release to log' : '+1'}
           </T>
         </Animated.View>

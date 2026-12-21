@@ -47,7 +47,7 @@ export function ToastHost() {
 function BasicToast({ message, tone }: { message: string; tone: Tone }) {
   const p = usePalette();
   const c = {
-    success: { bg: p.mint, fg: p.forest },
+    success: { bg: p.mint, fg: p.onMint },
     error: { bg: p.rose, fg: p.roseInk },
     coin: { bg: p.cream, fg: p.ink },
   }[tone];

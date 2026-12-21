@@ -12,7 +12,7 @@ import { goalColor } from '@/ui/goal-charts';
 import { CalendarDateField } from '@/ui/date-field';
 import { goBack } from '@/ui/go-back';
 import { GOAL_ICONS, goalIconPreset, GoalMark } from '@/ui/goal-mark';
-import { font, radius, softShadow, space, TOUCH, usePalette } from '@/ui/theme';
+import { font, insetFocus, radius, softShadow, space, TOUCH, usePalette } from '@/ui/theme';
 import { celebrate, toast } from '@/ui/toast';
 
 /** An end goal: what you want to reach, why, and by when. Quests linked to it drive its status. */
@@ -109,7 +109,7 @@ function IconPicker({ title, value, onChange, ring }: { title: string; value?: s
       <Pressable
         onPress={() => setOpen((o) => !o)}
         accessibilityRole="combobox"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         accessibilityLabel={`Goal icon: ${current}`}
         accessibilityHint={open ? 'Closes the icon list' : 'Opens the icon list'}
         style={({ pressed }) => ({
@@ -178,8 +178,10 @@ function IconOption({ label, selected, onPress, mark }: { label: string; selecte
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      aria-pressed={selected}
       accessibilityLabel={label}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+        ...insetFocus(p),
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.md,

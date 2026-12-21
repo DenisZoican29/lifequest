@@ -6,7 +6,7 @@ import { questLibrary, sideQuestWarning, type LibraryFilter, type QuestItem } fr
 import { useStore, useToday } from '@/state/store';
 import { Button, EmptyState, Ionicons, Screen, ScreenHeader, SearchField, SectionLabel, T, UnderlineTabs } from '@/ui/components';
 import { QuestListCard, QuestRows } from '@/ui/quest-row';
-import { space, usePalette } from '@/ui/theme';
+import { insetFocus, space, usePalette } from '@/ui/theme';
 
 /** Deep links: ?view=side opens Side quests; anything else (old today/week/daily/weekly links too) opens All. */
 const toFilter = (v?: string): LibraryFilter | undefined => (v === 'side' || v === 'main' ? v : v ? 'all' : undefined);
@@ -138,7 +138,7 @@ function Section({ title, items, open, onToggle, today, showType }: {
         accessibilityLabel={`${title}, ${items.length}`}
         aria-expanded={open}
         onPress={onToggle}
-        style={({ pressed }) => [styles.toggle, pressed && { opacity: 0.72 }]}>
+        style={({ pressed }) => [styles.toggle, insetFocus(p), pressed && { opacity: 0.72 }]}>
         <T kind="bodyStrong" style={styles.grow}>{title}</T>
         <T kind="meta">{items.length}</T>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={p.muted} aria-hidden />

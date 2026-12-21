@@ -57,7 +57,7 @@ export function AppPicker({
             <Pressable
               key={o.appRef}
               accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
+              aria-checked={on}
               accessibilityLabel={o.label}
               onPress={() => toggle(o)}
               style={({ pressed }) => [

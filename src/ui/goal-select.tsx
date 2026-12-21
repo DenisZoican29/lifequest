@@ -10,7 +10,7 @@ import { useStore } from '@/state/store';
 
 import { DisclosureCard, Ionicons, SearchField, T } from './components';
 import { GoalMark } from './goal-mark';
-import { radius, space, TOUCH, usePalette } from './theme';
+import { insetFocus, radius, space, TOUCH, usePalette } from './theme';
 
 /**
  * Goal picker for quests: a "Goal" row that opens a dropdown with a search box and the
@@ -108,12 +108,13 @@ function Option({ label, meta, selected, onPress, children }: {
       onPress={onPress}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.option,
+        insetFocus(p),
         { backgroundColor: selected ? p.mint : hovered ? p.track : 'transparent' },
         pressed && { opacity: 0.7 },
       ]}>
       <View aria-hidden>{children}</View>
       <View style={styles.optionText}>
-        <T kind="bodyStrong" color={selected ? p.forest : p.ink} numberOfLines={2}>{label}</T>
+        <T kind="bodyStrong" color={selected ? p.onMint : p.ink} numberOfLines={2}>{label}</T>
         {!!meta && <T kind="meta">{meta}</T>}
       </View>
       {selected && <Ionicons name="checkmark" size={18} color={p.forest} aria-hidden />}

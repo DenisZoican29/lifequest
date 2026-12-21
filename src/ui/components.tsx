@@ -3,7 +3,7 @@
  * tinted cards, calm progress. One primary action per screen.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
   Platform,
@@ -21,7 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Coin, Mascot, type Mood } from './art';
 import { inputStyles, useInputFrame } from './form-controls';
-import { font, radius, softShadow, space, TAB_BAR_SPACE, TOUCH, usePalette, type Palette } from './theme';
+import { font, insetFocus, radius, softShadow, space, TAB_BAR_SPACE, TOUCH, usePalette, type Palette } from './theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export { Ionicons };
@@ -151,7 +151,7 @@ export type ButtonKind = 'primary' | 'secondary' | 'tertiary' | 'danger' | 'ghos
 function buttonColors(p: Palette, kind: ButtonKind) {
   return {
     primary: { bg: p.forest, fg: p.onForest, border: p.forest },
-    secondary: { bg: p.mint, fg: p.forest, border: p.mint },
+    secondary: { bg: p.mint, fg: p.onMint, border: p.mint },
     tertiary: { bg: p.surface, fg: p.ink, border: p.border },
     danger: { bg: p.rose, fg: p.roseInk, border: p.rose },
     ghost: { bg: 'transparent', fg: p.forest, border: 'transparent' },
@@ -265,7 +265,7 @@ export function DisclosureCard({ title, summary, leading, summaryColor, expanded
         accessibilityLabel={`${title}. ${summary}`}
         aria-expanded={expanded}
         onPress={onPress}
-        style={({ pressed }) => [styles.disclosure, styles.disclosureCardHead, pressed && { opacity: 0.7 }]}>
+        style={({ pressed }) => [styles.disclosure, styles.disclosureCardHead, insetFocus(p), pressed && { opacity: 0.7 }]}>
         {leading}
         <View style={{ flex: 1 }}>
           <T kind="bodyStrong">{title}</T>
@@ -285,13 +285,14 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      aria-pressed={!!selected}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
         { backgroundColor: selected ? p.mint : p.surface, borderColor: selected ? p.mint : p.border, opacity: pressed ? 0.8 : 1 },
       ]}>
-      {icon && <Ionicons name={icon} size={15} color={selected ? p.forest : p.muted} />}
-      <Text style={[textStyles.chip, { color: selected ? p.forest : p.ink }]}>{label}</Text>
+      {icon && <Ionicons name={icon} size={15} color={selected ? p.onMint : p.muted} />}
+      <Text style={[textStyles.chip, { color: selected ? p.onMint : p.ink }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -315,7 +316,7 @@ export function Segmented<V extends string>({
           <Pressable
             key={o.value}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            aria-selected={active}
             onPress={() => onChange(o.value)}
             style={[styles.segment, active && [{ backgroundColor: p.segment.thumb }, softShadow(p)]]}>
             <Text numberOfLines={1} style={[textStyles.chip, { color: active ? p.ink : p.muted }]}>
@@ -499,7 +500,9 @@ export function ProgressBar({ ratio, color, height = 10, track }: { ratio: numbe
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(pct)}
       style={{ height, borderRadius: height, backgroundColor: track ?? p.track, overflow: 'hidden' }}>
       <View style={{ width: `${pct}%`, height: '100%', backgroundColor: color ?? p.forestBright, borderRadius: height }} />
     </View>
@@ -511,7 +514,7 @@ export type ChipTone = 'due' | 'done' | 'weekly' | 'coins' | 'demo' | 'overdue' 
 export function chipColors(p: Palette, tone: ChipTone): [string, string] {
   return {
     due: [p.peach, p.ink],
-    done: [p.mint, p.forest],
+    done: [p.mint, p.onMint],
     weekly: [p.lavender, p.ink],
     coins: [p.cream, p.goldInk],
     demo: [p.sky, p.ink],
@@ -588,6 +591,42 @@ export function DemoBanner({ compact }: { compact?: boolean }) {
 
 // ---------------------------------------------------------------- dialog
 
+/**
+ * A named dialog over a dimmed page. The backdrop sits beside the dialog, not around it, so screen
+ * readers and the Tab key meet the dialog first. On the web, focus starts on the dialog itself.
+ */
+export function DialogFrame({ label, onClose, backdropStyle, style, children }: {
+  label: string;
+  onClose: () => void;
+  backdropStyle: StyleProp<ViewStyle>;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const p = usePalette();
+  const box = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    // After the modal has noted which control opened it, so closing returns focus there.
+    const id = setTimeout(() => (box.current as unknown as HTMLElement | null)?.focus(), 0);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <View style={backdropStyle}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} tabIndex={-1} aria-hidden />
+      <View
+        ref={box}
+        role="alertdialog"
+        aria-modal
+        accessibilityViewIsModal
+        aria-label={label}
+        tabIndex={-1}
+        style={[style, inputStyles.ownFocusOutline, { backgroundColor: p.surface }, softShadow(p)]}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
 export function ConfirmDialog({
   visible,
   title,
@@ -613,21 +652,18 @@ export function ConfirmDialog({
   children?: ReactNode;
   art?: ReactNode;
 }) {
-  const p = usePalette();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel="Close dialog">
-        <Pressable style={[styles.dialog, { backgroundColor: p.surface }, softShadow(p)]} onPress={() => undefined}>
-          {art && <View style={{ alignItems: 'center' }}>{art}</View>}
-          <T kind="h2">{title}</T>
-          {body && <T kind="muted">{body}</T>}
-          {children}
-          <View style={{ gap: space.sm, marginTop: space.sm }}>
-            <Button title={busy ? 'Working…' : confirmLabel} kind={kind} onPress={onConfirm} disabled={busy} />
-            <Button title={cancelLabel} kind="tertiary" onPress={onCancel} />
-          </View>
-        </Pressable>
-      </Pressable>
+      <DialogFrame label={title} onClose={onCancel} backdropStyle={styles.backdrop} style={styles.dialog}>
+        {art && <View style={{ alignItems: 'center' }}>{art}</View>}
+        <T kind="h2" accessibilityRole="header">{title}</T>
+        {body && <T kind="muted">{body}</T>}
+        {children}
+        <View style={{ gap: space.sm, marginTop: space.sm }}>
+          <Button title={busy ? 'Working…' : confirmLabel} kind={kind} onPress={onConfirm} disabled={busy} />
+          <Button title={cancelLabel} kind="tertiary" onPress={onCancel} />
+        </View>
+      </DialogFrame>
     </Modal>
   );
 }

@@ -167,6 +167,7 @@ export function NumberWheel({ value, onChange, min, max, step = 1, label, width 
       <View pointerEvents="none" style={[styles.band, { backgroundColor: p.input.selection }]} />
       <ScrollView
         ref={scroller}
+        tabIndex={-1}
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
         snapToInterval={ITEM}
@@ -187,7 +188,8 @@ export function NumberWheel({ value, onChange, min, max, step = 1, label, width 
             <Pressable
               key={n}
               aria-hidden
-              focusable={false}
+              // Not tab stops: focusing a row scrolls to it, which would change the value.
+              tabIndex={-1}
               onPress={() => {
                 commit(n);
                 scrollToValue(n, true);

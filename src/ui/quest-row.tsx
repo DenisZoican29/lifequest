@@ -14,7 +14,7 @@ import { QuestMark } from './goal-mark';
 import { NotDoneSheet } from './not-done-sheet';
 import { completeQuest } from './quest-completion';
 import { SwipeToLog } from './swipe-to-log';
-import { font, radius, space, usePalette } from './theme';
+import { font, insetFocus, radius, space, usePalette } from './theme';
 import { taskRepeatWord } from './visuals';
 
 /** "1 of 3 this week", or "2 to go · 1 day left" when running behind. */
@@ -118,6 +118,7 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
         onPress={openQuest}
         style={({ pressed }) => [
           styles.row,
+          insetFocus(p),
           { backgroundColor: p.surface, borderColor: p.border },
           !grouped && styles.standalone,
           pressed && styles.pressed,

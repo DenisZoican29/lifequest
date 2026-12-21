@@ -20,6 +20,8 @@ const light = {
   forestBright: '#3F8F66',
   onForest: '#FFFFFF',
   mint: '#D5F2D1',
+  /** Text on mint. Forest is too faint there in dark mode (needs 4.5:1). */
+  onMint: '#316E54',
   sky: '#BDE7F6',
   peach: '#FFE4D1',
   gold: '#F9C766',
@@ -60,6 +62,7 @@ const dark: typeof light = {
   forestBright: '#6FC497',
   onForest: '#0D1F16',
   mint: '#24402F',
+  onMint: '#6FC497',
   sky: '#18333F',
   peach: '#3A2A20',
   gold: '#F9C766',
@@ -117,6 +120,14 @@ export const TOUCH = 44;
 /** Mobile reference width 390; the desktop POC centres a phone-width shell. */
 export const SHELL_WIDTH = 430;
 export const TAB_BAR_SPACE = 100;
+
+/**
+ * Keyboard focus ring for rows inside a clipped card: the browser draws its ring outside the row,
+ * where the card's rounded corners cut it off. It only shows for keyboard focus.
+ */
+export function insetFocus(p: Palette): ViewStyle {
+  return Platform.OS === 'web' ? ({ outlineColor: p.forest, outlineOffset: -3, outlineWidth: 2 } as ViewStyle) : {};
+}
 
 export function softShadow(p: Palette): ViewStyle {
   return Platform.select<ViewStyle>({

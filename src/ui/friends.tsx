@@ -80,6 +80,7 @@ export function ActivityRow({ event, onPerson, onCheer, highlighted, grouped, di
         onPress={onCheer}
         accessibilityRole="button"
         accessibilityState={{ selected: event.cheered }}
+        aria-pressed={event.cheered}
         accessibilityLabel={`${event.cheered ? 'Remove your cheer for' : 'Cheer'} ${event.person.displayName}. ${event.cheers} ${event.cheers === 1 ? 'cheer' : 'cheers'}`}
         style={({ pressed }) => [
           styles.cheer,
@@ -87,7 +88,7 @@ export function ActivityRow({ event, onPerson, onCheer, highlighted, grouped, di
           pressed && styles.pressed,
         ]}>
         <Ionicons name={event.cheered ? 'heart' : 'heart-outline'} size={18} color={event.cheered ? p.forest : p.muted} aria-hidden />
-        {event.cheers > 0 && <T kind="meta" color={event.cheered ? p.forest : p.muted}>{event.cheers}</T>}
+        {event.cheers > 0 && <T kind="meta" color={event.cheered ? p.onMint : p.muted}>{event.cheers}</T>}
       </Pressable>
     </View>
   );

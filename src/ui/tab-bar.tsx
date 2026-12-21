@@ -28,7 +28,7 @@ export function LifeQuestTabBar({ state, descriptors, navigateToTab, insets }: B
               key={route.key}
               accessibilityRole="tab"
               accessibilityLabel={label}
-              accessibilityState={{ selected: focused }}
+              aria-selected={focused}
               onPress={() => !focused && navigateToTab(route.key)}
               style={styles.item}>
               {focused && <View aria-hidden style={[styles.marker, { backgroundColor: p.forest }]} />}

@@ -1,16 +1,16 @@
 import { format } from 'date-fns';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 
 import { deleteTask, doneInWindow, rescheduleWindow } from '@/domain/commands';
 import { fromLocalDate, isLocalDate } from '@/domain/dates';
 import type { TaskDefinition } from '@/domain/types';
 import { useStore, useToday } from '@/state/store';
 
-import { Button, Row, StatusChip, T } from './components';
+import { Button, DialogFrame, Row, StatusChip, T } from './components';
 import { DateField } from './date-field';
-import { radius, softShadow, space, usePalette } from './theme';
+import { radius, space } from './theme';
 import { toast } from './toast';
 
 const day = (d: string) => format(fromLocalDate(d), 'd MMM');
@@ -20,7 +20,6 @@ const day = (d: string) => format(fromLocalDate(d), 'd MMM');
  * (progress so far still counts) or delete it.
  */
 export function NotDoneSheet({ task, onClose }: { task: TaskDefinition; onClose: () => void }) {
-  const p = usePalette();
   const s = useStore((st) => st.snapshot);
   const run = useStore((st) => st.run);
   const today = useToday();
@@ -51,11 +50,14 @@ export function NotDoneSheet({ task, onClose }: { task: TaskDefinition; onClose:
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { backgroundColor: p.surface }, softShadow(p)]} onPress={() => undefined}>
+      <DialogFrame
+        label={confirmDelete ? `Delete “${task.title}”?` : `Not done: ${task.title}`}
+        onClose={onClose}
+        backdropStyle={styles.backdrop}
+        style={styles.sheet}>
           {confirmDelete ? (
             <>
-              <T kind="h2">Delete “{task.title}”?</T>
+              <T kind="h2" accessibilityRole="header">Delete “{task.title}”?</T>
               <T kind="muted">It disappears from your quests and goals. Coins it already earned stay in your bank. This can’t be undone.</T>
               <Button title={busy ? 'Deleting…' : 'Delete for good'} kind="danger" onPress={remove} disabled={busy} />
               <Button title="Keep it" kind="tertiary" onPress={() => setConfirmDelete(false)} />
@@ -63,7 +65,7 @@ export function NotDoneSheet({ task, onClose }: { task: TaskDefinition; onClose:
           ) : (
             <>
               <StatusChip tone="overdue" icon="alert-circle-outline" label="Not done" />
-              <T kind="h2">{task.title}</T>
+              <T kind="h2" accessibilityRole="header">{task.title}</T>
               <T kind="muted">
                 You did {done} of {w.times} between {day(w.start)} and {day(w.end)}.
               </T>
@@ -98,8 +100,7 @@ export function NotDoneSheet({ task, onClose }: { task: TaskDefinition; onClose:
               </View>
             </>
           )}
-        </Pressable>
-      </Pressable>
+      </DialogFrame>
     </Modal>
   );
 }

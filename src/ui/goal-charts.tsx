@@ -88,6 +88,7 @@ export function WeekBars({ weeks }: { weeks: WeekStanding[] }) {
                 onPress={() => setSel(i)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
+                aria-pressed={on}
                 accessibilityLabel={`${weekLabel(x)}: ${x.ratio === null ? 'nothing was due' : `kept ${pct(x.ratio)} of the plan`}`}
                 style={{ flex: 1, height: H, justifyContent: 'flex-end' }}>
                 <View
@@ -352,7 +353,8 @@ export function TerritoryMap({
               <Pressable
                 key={`hit-${c.q},${c.r}`}
                 onPress={() => onSelect(part)}
-                focusable={false}
+                tabIndex={-1}
+                aria-hidden
                 accessible={false}
                 style={{ position: 'absolute', left: x - w / 2, top: y - h / 2, width: w, height: h }}
               />
@@ -367,6 +369,7 @@ export function TerritoryMap({
                 onPress={() => onSelect(part)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
+                aria-pressed={on}
                 accessibilityLabel={`${part.goal.title}, ${part.percent}%. ${on ? 'Selected on map.' : 'Show on map.'}`}
                 style={{
                   position: 'absolute',

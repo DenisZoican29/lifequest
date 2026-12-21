@@ -22,7 +22,7 @@ import {
   UnderlineTabs,
 } from '@/ui/components';
 import { QuestListCard, QuestRows } from '@/ui/quest-row';
-import { space, usePalette } from '@/ui/theme';
+import { insetFocus, space, usePalette } from '@/ui/theme';
 import { TodayTrail } from '@/ui/today-trail';
 
 const QUEST_PREVIEW_LIMIT = 3;
@@ -128,7 +128,7 @@ export default function Today() {
                       accessibilityRole="button"
                       aria-expanded={showMore}
                       onPress={() => setExpandedOn(showMore ? undefined : today)}
-                      style={({ pressed }) => [styles.moreQuests, rowDivider, pressed && styles.pressed]}>
+                      style={({ pressed }) => [styles.moreQuests, insetFocus(p), rowDivider, pressed && styles.pressed]}>
                       <T kind="bodyStrong" color={p.forest}>
                         {showMore ? 'Show fewer quests' : `Show ${remaining.length} more ${remaining.length === 1 ? 'quest' : 'quests'}`}
                       </T>
@@ -190,6 +190,7 @@ export default function Today() {
           onPress={() => setShowCompleted((open) => !open)}
           style={({ pressed }) => [
             styles.completedToggle,
+            insetFocus(p),
             pressed && styles.pressed,
           ]}>
           <T kind="bodyStrong" style={styles.grow}>Completed today</T>

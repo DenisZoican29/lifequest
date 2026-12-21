@@ -163,7 +163,7 @@ export default function Bank() {
       <Pressable
         onPress={() => setShowDemo((v) => !v)}
         accessibilityRole="button"
-        accessibilityState={{ expanded: showDemo }}
+        aria-expanded={showDemo}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, opacity: pressed ? 0.7 : 1 })}>
         <Ionicons name={showDemo ? 'chevron-down' : 'chevron-forward'} size={18} color={p.forest} />
         <T kind="bodyStrong" color={p.forest}>
