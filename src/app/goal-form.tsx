@@ -10,6 +10,7 @@ import type { Goal } from '@/domain/types';
 import { Button, Card, Field, FormFooter, Ionicons, Screen, T } from '@/ui/components';
 import { goalColor } from '@/ui/goal-charts';
 import { CalendarDateField } from '@/ui/date-field';
+import { goBack } from '@/ui/go-back';
 import { GOAL_ICONS, goalIconPreset, GoalMark } from '@/ui/goal-mark';
 import { font, radius, softShadow, space, TOUCH, usePalette } from '@/ui/theme';
 import { celebrate, toast } from '@/ui/toast';
@@ -49,11 +50,11 @@ export default function GoalForm() {
     if (!res.ok) return toast(res.message, 'error');
     if (existing) {
       toast('Goal updated');
-      return router.back();
+      return goBack();
     }
     celebrate({ kind: 'goal', title: 'Goal created', detail: 'Now link a quest to it.' });
     if (res.value) router.replace({ pathname: '/goal/[id]', params: { id: res.value } });
-    else router.back();
+    else goBack();
   };
 
   return (

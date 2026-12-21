@@ -106,6 +106,7 @@ double purchases even when the UI is working from stale data (spec FR-16).
 | Reset | Local midnight (re-checked every 30 s) |
 | Recurrence | Per quest: *after completion* (default), *fixed schedule*, or *N times per period* (calendar-aligned). Missed slots are skipped, not stacked |
 | Overdue | Stays visible ("A little behind schedule"). Paid once when completed. Side quests can be snoozed 3 days or rescheduled |
+| Completing a repeating quest again | Once per turn. After that, **Mark done** waits for the next day or period; doing a quest before its due date still works |
 | Unchecking a completed quest | Not supported. Completions are final, which keeps the ledger simple |
 | Deselecting an app | Minutes it already used today still count. Time is never refunded |
 | Goal progress | Status from how well linked quests are kept over the last 4 weeks; each quest weighs the same (spec addendum A1). Milestones are optional checkpoints |

@@ -11,6 +11,7 @@ import {
   nextDueOf,
   restoreTask,
   skipOccurrence,
+  doneForNow,
   sleepTask,
   snoozeOccurrence,
   updateTask,
@@ -24,9 +25,10 @@ import { sleepingSince } from '@/domain/sleep';
 import { isQuestColor, type ChangeSet, type QuestColor, type Snapshot, type TaskType } from '@/domain/types';
 import { quotaProgress } from '@/domain/selectors';
 import { useStore, useToday } from '@/state/store';
-import { Button, Card, ConfirmDialog, DisclosureCard, DisclosureRow, Field, FormFooter, Ionicons, Row, Screen, Segmented, T, type ChipTone, type IconName } from '@/ui/components';
+import { Button, Card, ConfirmDialog, DisclosureCard, DisclosureRow, EmptyState, Field, FormFooter, Ionicons, Row, Screen, Segmented, T, type ChipTone, type IconName } from '@/ui/components';
 import { CalendarDateField, NoDueDateField } from '@/ui/date-field';
 import { DatePickerDialog } from '@/ui/date-range-dialog';
+import { goBack } from '@/ui/go-back';
 import { QuestMark } from '@/ui/goal-mark';
 import { GoalSelect } from '@/ui/goal-select';
 import { QuestAppearancePicker } from '@/ui/quest-appearance-picker';
@@ -76,7 +78,7 @@ export default function TaskForm() {
   if (params.id && !existing) {
     return (
       <Screen edges={[]}>
-        <T kind="muted">This quest no longer exists.</T>
+        <EmptyState mood="concerned" title="This quest no longer exists" action={<Button title="Go to Today" kind="tertiary" onPress={() => router.replace('/')} />} />
       </Screen>
     );
   }
@@ -122,7 +124,7 @@ export default function TaskForm() {
     setSaving(false);
     if (!res.ok) return toast(res.message, 'error');
     toast(existing ? 'Quest updated' : isSide ? 'Side quest added' : 'Quest added');
-    router.back();
+    goBack();
   };
 
   const open = existing ? s.occurrences.find((o) => o.taskDefinitionId === existing.id && o.status === 'open') : undefined;
@@ -135,7 +137,7 @@ export default function TaskForm() {
     setSaving(false);
     if (!res.ok) return toast(res.message, 'error');
     toast(message);
-    if (close) router.back();
+    if (close) goBack();
   };
 
   const markDone = async (occurrenceId: string) => {
@@ -143,7 +145,7 @@ export default function TaskForm() {
     setSaving(true);
     const completed = await completeQuest(occurrenceId);
     setSaving(false);
-    if (completed) router.back();
+    if (completed) goBack();
   };
 
   const remove = async () => {
@@ -154,7 +156,7 @@ export default function TaskForm() {
     setConfirmDelete(false);
     if (!res.ok) return toast(res.message, 'error');
     toast(isSide ? 'Side quest deleted' : 'Quest deleted');
-    router.back();
+    goBack();
   };
 
   const titleField = <Field label="Title" value={title} onChangeText={setTitle} placeholder={isSide ? 'e.g. Clean the oven' : 'e.g. Study 30 minutes'} />;
@@ -302,6 +304,8 @@ export default function TaskForm() {
               <>
                 {quota?.missed ? (
                   <Button title="Give it more time or delete" icon="calendar-outline" kind="secondary" compact onPress={() => setNotDone(true)} />
+                ) : doneForNow(s, existing, open, today) ? (
+                  <T kind="small">Done for now. You can do it again from {dayLabel(open.scheduledFor)}.</T>
                 ) : !(existing.window && open.scheduledFor > today) && (
                   <Button
                     title="Mark done"

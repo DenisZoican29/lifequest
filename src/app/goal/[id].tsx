@@ -14,6 +14,7 @@ import { useStore, useToday } from '@/state/store';
 import { Mascot } from '@/ui/art';
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, Ionicons, ProgressBar, Row, Screen, SectionLabel, Segmented, StatusChip, T } from '@/ui/components';
 import { ActivityGrid, ConsistencyRing, goalColor, StatTile, WeekBars } from '@/ui/goal-charts';
+import { goBack } from '@/ui/go-back';
 import { GoalMark, QuestMark } from '@/ui/goal-mark';
 import { QuestRow } from '@/ui/quest-row';
 import { font, space, usePalette } from '@/ui/theme';
@@ -41,7 +42,7 @@ export default function GoalDetail() {
   if (!goal || !insights) {
     return (
       <Screen edges={['bottom']}>
-        <EmptyState mood="concerned" title="Goal not found" action={<Button title="Back" kind="tertiary" onPress={() => router.back()} />} />
+        <EmptyState mood="concerned" title="Goal not found" action={<Button title="Back" kind="tertiary" onPress={() => goBack()} />} />
       </Screen>
     );
   }
@@ -66,7 +67,7 @@ export default function GoalDetail() {
     setConfirmDelete(false);
     if (!res.ok) return toast(res.message, 'error');
     toast('Goal deleted');
-    router.back();
+    goBack();
   };
 
   return (

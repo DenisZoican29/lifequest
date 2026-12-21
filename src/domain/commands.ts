@@ -478,6 +478,24 @@ function followUp(task: TaskDefinition, occ: TaskOccurrence, finishedOn: string,
 }
 
 /**
+ * Whether a repeating quest is already done for now, so its open occurrence is the *next* one and
+ * must wait for its day. Without this, completing it again and again would pay coins every time.
+ * Doing a quest before its due date stays possible, as long as this turn isn't done yet.
+ */
+export function doneForNow(s: Snapshot, task: TaskDefinition, occ: TaskOccurrence, today: string): boolean {
+  const rule = task.recurrence;
+  if (task.window || !rule || occ.scheduledFor <= today) return false;
+  if (isQuota(rule)) return doneInPeriod(s, task, today) >= rule.timesPerPeriod;
+  return s.occurrences.some(
+    (o) =>
+      o.taskDefinitionId === task.id &&
+      o.status === 'completed' &&
+      // On a fixed schedule, a slot finished early stays finished until its own day has passed.
+      (o.completedOn === today || (rule.anchorPolicy === 'calendar' && o.scheduledFor >= today)),
+  );
+}
+
+/**
  * Completes one occurrence and credits its reward exactly once (FR-06, FR-07, T-01).
  * Recurring tasks get a fresh open occurrence (FR-11, T-03).
  */
@@ -493,6 +511,7 @@ export function completeOccurrence(s: Snapshot, clock: Clock, occurrenceId: stri
     throw new DomainError('invalid', 'This quest ended. Give it more time or delete it.');
   }
   if (task.window && today < task.window.start) throw new DomainError('invalid', 'This quest has not started yet.');
+  if (doneForNow(s, task, occ, today)) throw new DomainError('already-completed', 'This quest is already done for now.');
 
   const wallet: WalletTransaction[] = [];
   let rewardTransactionId: string | undefined;

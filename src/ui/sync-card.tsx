@@ -99,8 +99,8 @@ function SignInCard({ forFriends }: { forFriends: boolean }) {
 
       <ConfirmDialog
         visible={!!choose}
-        title="Both have data"
-        body="Your account already has LifeQuest data in the cloud, and so does this device."
+        title="Keep the data on this device?"
+        body="Your account already has LifeQuest data in the cloud, and so does this device. Combining keeps everything from both."
         confirmLabel="Combine both"
         onConfirm={() => void connect('merge')}
         onCancel={() => {
@@ -108,8 +108,8 @@ function SignInCard({ forFriends }: { forFriends: boolean }) {
           void signOut();
         }}>
         <View style={{ gap: space.xs, marginTop: space.sm }}>
-          <Button title="Use the cloud copy" kind="secondary" onPress={() => void connect('adopt')} />
-          <T kind="small">Replaces the quests, goals and coins on this device with the ones in the cloud.</T>
+          <Button title="Use only the cloud copy" kind="secondary" onPress={() => void connect('adopt')} />
+          <T kind="small">Deletes the quests, goals and coins that are only on this device. This can’t be undone.</T>
         </View>
       </ConfirmDialog>
     </>
