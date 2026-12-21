@@ -101,7 +101,6 @@ export default function Today() {
         side={tab === 'side'}>
         <UnderlineTabs
           label="Quest type"
-          appearance="pills"
           value={tab}
           onChange={setTab}
           options={[
@@ -221,14 +220,14 @@ export default function Today() {
             <Row style={styles.metric}>
               <IconTile icon="time-outline" bg={p.sky} color={p.ink} size={32} />
               <View style={styles.grow}>
-                <T kind={screenTimeReady ? 'h2' : 'bodyStrong'}>{screenTimeReady ? `${day.remainingMinutes} min` : 'Set up'}</T>
+                <T kind={screenTimeReady ? 'figureSmall' : 'bodyStrong'}>{screenTimeReady ? `${day.remainingMinutes} min` : 'Set up'}</T>
                 <T kind="meta">{screenTimeReady ? 'Screen time left' : 'Screen time'}</T>
               </View>
             </Row>
             <Row style={styles.metric}>
               <Coin size={29} />
               <View style={styles.grow}>
-                <T kind="h2">{balance}</T>
+                <T kind="figureSmall">{balance}</T>
                 <T kind="meta">Coins</T>
               </View>
             </Row>

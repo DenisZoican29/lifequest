@@ -92,13 +92,13 @@ export default function Bank() {
         </Row>
         <Row gap={space.xl} style={{ flexWrap: 'wrap', marginTop: space.xs }}>
           <View accessible accessibilityLabel={day.blocked ? 'Free time used up' : `${day.remainingMinutes} minutes of screen time left`}>
-            <T kind="title">{day.blocked ? '0 min' : `${day.remainingMinutes} min`}</T>
+            <T kind="figure">{day.blocked ? '0 min' : `${day.remainingMinutes} min`}</T>
             <T kind="small">screen time left</T>
           </View>
           <View accessible accessibilityLabel={`${balance} coins`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Coin size={34} />
             <View>
-              <T kind="title" color={p.goldInk}>
+              <T kind="figure" color={p.goldInk}>
                 {balance}
               </T>
               <T kind="small">coins</T>
@@ -132,7 +132,7 @@ export default function Bank() {
           return (
             <View key={o.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: p.surface, borderColor: p.border, borderWidth: 1, borderRadius: radius.md + 2, paddingVertical: space.md, paddingLeft: space.lg, paddingRight: space.md }}>
               <View style={{ flex: 1 }}>
-                <T kind="h2">+{o.minutes} min</T>
+                <T kind="figureSmall">+{o.minutes} min</T>
                 <T kind="meta">{short > 0 ? `${short} more coins needed` : 'Shared across selected apps'}</T>
               </View>
               <Button

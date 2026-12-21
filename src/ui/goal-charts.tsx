@@ -190,7 +190,7 @@ export function StatTile({ icon, value, label, sub }: { icon: IconName; value: s
   return (
     <Card style={{ flex: 1, minWidth: 140, gap: 2 }}>
       <Ionicons name={icon} size={18} color={p.forest} />
-      <T kind="h2" style={{ fontVariant: ['tabular-nums'], marginTop: 4 }}>
+      <T kind="figureSmall" style={{ marginTop: 4 }}>
         {value}
       </T>
       <T kind="meta" color={p.ink} style={{ fontFamily: font.bold }}>

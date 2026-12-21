@@ -55,7 +55,7 @@ export function InputButton({
 export const inputStyles = StyleSheet.create({
   frame: { borderRadius: radius.md },
   label: { letterSpacing: 0.1 },
-  ownFocusOutline: Platform.OS === 'web' ? { outlineWidth: 0 } : {},
+  ownFocusOutline: Platform.OS === 'web' ? ({ outlineWidth: 0, outlineStyle: 'none' } as object) : {},
 });
 
 const styles = StyleSheet.create({

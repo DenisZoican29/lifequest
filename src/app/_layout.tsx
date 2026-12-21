@@ -1,15 +1,16 @@
+import { Bitter_700Bold } from '@expo-google-fonts/bitter';
 import { Lato_400Regular, Lato_700Bold, Lato_900Black } from '@expo-google-fonts/lato';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, type Href } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, useRouter, type Href } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
 import { startFriends } from '@/state/friends';
 import { finishRedirectSignIn, useSignInOutcome } from '@/state/sign-in';
 import { useStore } from '@/state/store';
 import { startSync } from '@/state/sync';
-import { Button, T } from '@/ui/components';
-import { font, SHELL_WIDTH, useIsDark, usePalette } from '@/ui/theme';
+import { Button, Ionicons, T } from '@/ui/components';
+import { font, SHELL_WIDTH, TOUCH, useIsDark, usePalette } from '@/ui/theme';
 import { ToastHost } from '@/ui/toast';
 
 /**
@@ -45,13 +46,26 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Looks like the normal header back arrow, for screens opened from a link. */
+function BackToToday({ color }: { color: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Back to Today"
+      onPress={() => router.replace('/')}
+      style={{ width: TOUCH, height: TOUCH, marginLeft: 6, marginRight: 6, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name="arrow-back" size={24} color={color} />
+    </Pressable>
+  );
+}
+
 export default function RootLayout() {
   const p = usePalette();
   const dark = useIsDark();
   const ready = useStore((s) => s.ready);
   const loadError = useStore((s) => s.loadError);
   const onboarded = useStore((s) => s.snapshot.settings.onboarded);
-  const [fontsLoaded, fontError] = useFonts({ Lato_400Regular, Lato_700Bold, Lato_900Black });
+  const [fontsLoaded, fontError] = useFonts({ Lato_400Regular, Lato_700Bold, Lato_900Black, Bitter_700Bold });
   // A font failure falls back to system fonts rather than blocking the app.
   const fontsReady = fontsLoaded || !!fontError;
 
@@ -102,13 +116,15 @@ export default function RootLayout() {
     <ThemeProvider value={navTheme}>
       <Shell>
         <Stack
-          screenOptions={{
+          screenOptions={({ navigation }) => ({
+            // Opened from a link or reloaded: there is nothing to go back to, so offer the way to Today.
+            headerLeft: navigation.canGoBack() ? undefined : () => <BackToToday color={p.ink} />,
             headerStyle: { backgroundColor: p.canvas },
             headerTintColor: p.ink,
-            headerTitleStyle: { fontFamily: font.bold, fontSize: 18 },
+            headerTitleStyle: { fontFamily: font.display, fontSize: 18 },
             headerShadowVisible: false,
             contentStyle: { backgroundColor: p.canvas },
-          }}>
+          })}>
           {/* First run shows onboarding only; afterwards it is unreachable until data is erased. */}
           <Stack.Protected guard={onboarded}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'LifeQuest' }} />

@@ -109,7 +109,7 @@ export function FormFooter({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- text
 
-type TextKind = 'display' | 'title' | 'h2' | 'h3' | 'big' | 'body' | 'bodyStrong' | 'muted' | 'small' | 'meta' | 'eyebrow';
+type TextKind = 'display' | 'title' | 'h2' | 'h3' | 'big' | 'figure' | 'figureSmall' | 'body' | 'bodyStrong' | 'muted' | 'small' | 'meta' | 'eyebrow';
 
 export function T({
   kind = 'body',
@@ -127,7 +127,7 @@ export function T({
   accessibilityRole?: 'header';
 }) {
   const p = usePalette();
-  const c = color ?? (kind === 'eyebrow' ? p.forest : kind === 'muted' || kind === 'small' || kind === 'meta' ? p.muted : p.ink);
+  const c = color ?? (kind === 'muted' || kind === 'small' || kind === 'meta' ? p.muted : p.ink);
   return (
     <Text accessibilityRole={accessibilityRole} numberOfLines={numberOfLines} style={[textStyles[kind], { color: c }, style]}>
       {children}
@@ -308,7 +308,7 @@ export function Segmented<V extends string>({
 }) {
   const p = usePalette();
   return (
-    <View style={[styles.segmented, { backgroundColor: p.surface, borderColor: p.border }]} accessibilityRole="tablist">
+    <View style={[styles.segmented, { backgroundColor: p.segment.track, borderColor: p.track }]} accessibilityRole="tablist">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -317,8 +317,8 @@ export function Segmented<V extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => onChange(o.value)}
-            style={[styles.segment, active && { backgroundColor: p.mint }]}>
-            <Text numberOfLines={1} style={[textStyles.chip, { color: active ? p.forest : p.muted }]}>
+            style={[styles.segment, active && [{ backgroundColor: p.segment.thumb }, softShadow(p)]]}>
+            <Text numberOfLines={1} style={[textStyles.chip, { color: active ? p.ink : p.muted }]}>
               {o.label}
             </Text>
             {o.count ? (
@@ -371,7 +371,7 @@ export function UnderlineTabs<V extends string>({ options, value, onChange, labe
               {o.trailing}
               {!!o.count && <View aria-hidden><T kind="meta" color={p.roseInk}>{o.count}</T></View>}
             </View>
-            {selected && !pills && <View aria-hidden style={[styles.underline, { backgroundColor: p.questColors.blue }]} />}
+            {selected && !pills && <View aria-hidden style={[styles.underline, { backgroundColor: p.forest }]} />}
           </Pressable>
         );
       })}
@@ -635,17 +635,21 @@ export function ConfirmDialog({
 // ---------------------------------------------------------------- styles
 
 export const textStyles = StyleSheet.create({
-  display: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.4 },
+  display: { fontFamily: font.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.2 },
   title: { fontFamily: font.bold, fontSize: 24, lineHeight: 30 },
   h2: { fontFamily: font.bold, fontSize: 20, lineHeight: 26 },
   h3: { fontFamily: font.bold, fontSize: 17, lineHeight: 23 },
-  big: { fontFamily: font.bold, fontSize: 36, lineHeight: 42, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  big: { fontFamily: font.display, fontSize: 36, lineHeight: 42, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  /** Key figures: minutes, coins, percentages, goal stats. */
+  figure: { fontFamily: font.display, fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'] },
+  figureSmall: { fontFamily: font.display, fontSize: 20, lineHeight: 26, fontVariant: ['tabular-nums'] },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 23 },
   bodyStrong: { fontFamily: font.bold, fontSize: 16, lineHeight: 22 },
   muted: { fontFamily: font.regular, fontSize: 15, lineHeight: 21 },
   small: { fontFamily: font.regular, fontSize: 14, lineHeight: 19 },
-  meta: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 17 },
-  eyebrow: { fontFamily: font.bold, fontSize: 12.5, letterSpacing: 0.6, textTransform: 'uppercase' },
+  meta: { fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
+  /** Section heading: sentence case, in the ink colour (was a tracked uppercase eyebrow). */
+  eyebrow: { fontFamily: font.bold, fontSize: 15, lineHeight: 20 },
   chip: { fontFamily: font.bold, fontSize: 14 },
   coin: { fontFamily: font.bold, fontVariant: ['tabular-nums'] },
   button: { fontFamily: font.bold, fontSize: 16 },
@@ -653,8 +657,8 @@ export const textStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  column: { width: '100%', paddingHorizontal: space.lg + 2, paddingTop: space.lg, gap: space.md },
-  formFooter: { borderTopWidth: 1, paddingHorizontal: space.lg + 2, paddingVertical: space.sm },
+  column: { width: '100%', paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.md },
+  formFooter: { borderTopWidth: 1, paddingHorizontal: space.lg, paddingVertical: space.sm },
   disclosure: { flexDirection: 'row', alignItems: 'center', minHeight: TOUCH, paddingVertical: space.xs, gap: space.md },
   disclosureInset: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm },
   disclosureCard: { borderWidth: 1, borderRadius: radius.md, overflow: 'hidden' },
@@ -666,10 +670,10 @@ const styles = StyleSheet.create({
   pillTab: { minHeight: TOUCH, borderRadius: radius.sm },
   underlineTabFit: { flexBasis: 'auto', paddingHorizontal: space.sm },
   underlineTitle: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.xs },
-  underline: { position: 'absolute', left: 0, right: 0, bottom: -1, height: 2 },
+  underline: { position: 'absolute', left: space.sm, right: space.sm, bottom: -1, height: 3, borderRadius: 2 },
   inlineField: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.xs, borderWidth: 1, borderRadius: radius.md },
   inlineInput: { width: 62, minHeight: TOUCH, paddingHorizontal: space.sm, textAlign: 'center' },
-  card: { borderRadius: radius.lg, padding: space.lg + 2, gap: space.sm, borderWidth: 1 },
+  card: { borderRadius: radius.lg, padding: space.lg, gap: space.sm, borderWidth: 1 },
   heroCard: { borderRadius: radius.xl, padding: space.xl },
   button: {
     minHeight: 50,

@@ -155,7 +155,7 @@ function Preview({ part }: { part: GoalShare }) {
           <T kind="meta">{plural(part.done, 'quest')} done</T>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <T kind="h2" style={{ fontVariant: ['tabular-nums'] }}>{part.percent}%</T>
+          <T kind="figureSmall">{part.percent}%</T>
           <T kind="meta">of total</T>
         </View>
       </View>

@@ -12,7 +12,7 @@ const ICONS: Record<string, IconName | 'coin'> = {
   bank: 'coin',
 };
 
-/** Four tabs, no maze (spec §04). The active tab sits on a mint pill. */
+/** Four tabs, no maze (spec §04). The active tab is pine, with a short bar above its icon. */
 export function LifeQuestTabBar({ state, descriptors, navigateToTab, insets }: BottomTabBarProps) {
   const p = usePalette();
   return (
@@ -30,7 +30,8 @@ export function LifeQuestTabBar({ state, descriptors, navigateToTab, insets }: B
               accessibilityLabel={label}
               accessibilityState={{ selected: focused }}
               onPress={() => !focused && navigateToTab(route.key)}
-              style={[styles.item, focused && { backgroundColor: p.mint }]}>
+              style={styles.item}>
+              {focused && <View aria-hidden style={[styles.marker, { backgroundColor: p.forest }]} />}
               {icon === 'coin' ? <Coin size={20} /> : <Ionicons name={icon} size={21} color={focused ? p.forest : p.muted} />}
               <Text style={[styles.label, { color: focused ? p.forest : p.muted, fontFamily: focused ? font.bold : font.regular }]}>{label}</Text>
             </Pressable>
@@ -45,5 +46,6 @@ const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingTop: 6 },
   bar: { flexDirection: 'row', borderRadius: radius.lg + 2, borderWidth: 1, padding: 6, gap: 4 },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 54, borderRadius: radius.md },
+  marker: { position: 'absolute', top: -6, width: 28, height: 3, borderRadius: 2 },
   label: { fontSize: 12 },
 });

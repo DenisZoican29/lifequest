@@ -29,13 +29,42 @@ export const GOAL_ICONS: { key: string; label: string; icon: IconName }[] = [
   { key: 'sleep', label: 'Sleep', icon: 'moon-outline' },
 ];
 
-/** Preset for a stored key; undefined for no or unknown icons (→ initials). */
+/** Preset for a stored key; undefined for no or unknown icons. */
 export const goalIconPreset = (key: string | undefined) => GOAL_ICONS.find((x) => x.key === key);
 
+/** Words in a goal's title that suggest an icon, checked in order. */
+const KEYWORDS: [RegExp, string][] = [
+  [/\b(gym|shape|fit|strong|strength|muscle|weight|lift)/i, 'strength'],
+  [/\b(run|10k|5k|marathon|walk|steps|hike)/i, 'running'],
+  [/\b(health|doctor|diet|eat|water)/i, 'health'],
+  [/\b(read|book)/i, 'reading'],
+  [/\b(spanish|french|german|english|italian|language|speak)/i, 'language'],
+  [/\b(learn|study|course|exam|school|degree)/i, 'learning'],
+  [/\b(job|career|work|interview|promotion|cv|resume)/i, 'career'],
+  [/\b(money|save|saving|budget|debt|invest)/i, 'money'],
+  [/\b(cook|recipe|bake|kitchen)/i, 'cooking'],
+  [/\b(music|guitar|piano|sing)/i, 'music'],
+  [/\b(draw|paint|write|art|photo|creative)/i, 'creative'],
+  [/\b(code|coding|program|app|develop)/i, 'coding'],
+  [/\b(travel|trip|visit|holiday)/i, 'travel'],
+  [/\b(home|house|flat|clean|tidy)/i, 'home'],
+  [/\b(family|kids|friends|partner)/i, 'family'],
+  [/\b(sleep|bed|rest)/i, 'sleep'],
+];
+
+/** An icon that fits the goal's title, for goals without a chosen icon. */
+export function suggestGoalIcon(title: string): IconName | undefined {
+  const key = KEYWORDS.find(([re]) => re.test(title))?.[1];
+  return goalIconPreset(key)?.icon;
+}
+
+/** A colour at about 14 % opacity, for tinted circles. Only for #RRGGBB values. */
+const tint = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}24` : hex);
+
 /**
- * The goal's mark: its icon, else its initials, else a generic flag. A circle on the surface
- * colour; `ring` draws it in the goal's colour (when the goal is on the map), `selected` adds an
- * ink outline so selection never depends on colour alone. Decorative: callers label the goal.
+ * The goal's mark: its icon, else one suggested by its title, else a flag. A filled circle tinted
+ * with the goal's colour (`ring`, when the goal is on the map); `selected` adds an ink outline so
+ * selection never depends on colour alone. Decorative: callers label the goal.
  */
 export function GoalMark({
   goal,
@@ -55,10 +84,11 @@ export function GoalMark({
   glyph?: IconName;
 }) {
   const p = usePalette();
-  const icon = glyph ?? goalIconPreset(goal.icon)?.icon;
-  const initials = icon ? '' : goalInitials(goal.title);
-  const ringWidth = Math.max(2, Math.round(size / 12));
-  const iconSize = Math.round(size * (bare ? 0.84 : 0.5));
+  const icon = glyph ?? goalIconPreset(goal.icon)?.icon ?? suggestGoalIcon(goal.title);
+  // Map pins (bare) are tiny: initials still read better there than a guessed icon.
+  const initials = icon || !bare ? '' : goalInitials(goal.title);
+  const iconSize = Math.round(size * (bare ? 0.84 : 0.52));
+  const tone = color ?? ring ?? p.forest;
   return (
     <View
       aria-hidden
@@ -66,22 +96,20 @@ export function GoalMark({
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: bare ? 'transparent' : p.surface,
-        borderWidth: bare ? 0 : ringWidth,
-        borderColor: ring ?? p.border,
+        backgroundColor: bare ? 'transparent' : ring || color ? tint(tone) : p.mint,
         alignItems: 'center',
         justifyContent: 'center',
         // Selected: an ink outline outside the colour ring.
         ...(selected ? { outlineColor: p.ink, outlineWidth: 2.5, outlineStyle: 'solid', outlineOffset: 1.5 } : {}),
       }}>
       {icon ? (
-        <Ionicons name={icon} size={iconSize} color={color ?? p.ink} />
+        <Ionicons name={icon} size={iconSize} color={bare ? (color ?? p.ink) : tone} />
       ) : initials ? (
         <T kind="meta" color={color ?? p.ink} style={{ fontFamily: font.black, fontSize: Math.round(size * (bare ? 0.64 : 0.36)), lineHeight: Math.round(size * (bare ? 0.82 : 0.44)) }}>
           {initials}
         </T>
       ) : (
-        <Ionicons name="flag-outline" size={iconSize} color={color ?? p.ink} />
+        <Ionicons name="flag-outline" size={iconSize} color={bare ? (color ?? p.ink) : tone} />
       )}
     </View>
   );

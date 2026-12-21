@@ -56,7 +56,7 @@ export default function FriendDetail() {
       </Card>
 
       <Card style={{ gap: space.xs }}>
-        <T kind="eyebrow">LATEST SHARED</T>
+        <T kind="eyebrow">Latest shared</T>
         {latest ? (
           <>
             <T kind="bodyStrong">{friend.displayName} {actionText(latest)}</T>

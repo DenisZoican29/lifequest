@@ -1,6 +1,6 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Image, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import type { TodayProgress } from '@/domain/selectors';
@@ -9,7 +9,7 @@ import { Mascot, type Mood } from './art';
 import { Ionicons, T } from './components';
 import { nativeDriver, useReducedMotion } from './motion';
 import { ProgressRing } from './progress-ring';
-import { font, radius, softShadow, space, TOUCH, useIsDark, usePalette } from './theme';
+import { font, radius, space, TOUCH, useIsDark, usePalette } from './theme';
 
 const forestPhoto = require('../../assets/images/trail-journal-forest.jpg');
 const rollingRidge = 'M0 16 C0 9 3 6 10 6 C21 4 32 13 44 8 C57 4 69 -4 83 1 C94 1 100 7 100 16 '
@@ -84,7 +84,7 @@ export function TodayTrail({ title, date, onSettings, onOpenFriends, friendReque
             accessibilityLabel={`Sprig says: ${friendMessage} Open it in Friends`}
             onPress={onFriends}
             style={({ pressed }) => [styles.friendBubble, { backgroundColor: p.surface, borderColor: p.border }, pressed && styles.pressed]}>
-            <T kind="eyebrow">FRIENDS TODAY</T>
+            <T kind="eyebrow">Friends today</T>
             <T kind="bodyStrong">{friendMessage}</T>
             <View style={[styles.bubbleTail, { backgroundColor: p.surface, borderRightColor: p.border, borderBottomColor: p.border }]} />
           </Pressable>
@@ -103,7 +103,7 @@ export function TodayTrail({ title, date, onSettings, onOpenFriends, friendReque
         <TrailPet mood={mood} />
       </View>
 
-      <View style={[styles.tabDock, { backgroundColor: p.surface, borderColor: p.border }, softShadow(p)]}>
+      <View style={[styles.tabDock, { backgroundColor: p.canvas }]}>
         {children}
       </View>
     </View>
@@ -220,9 +220,9 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   title: {
     color: photoInk,
-    fontFamily: Platform.select({ android: 'serif', ios: 'Georgia-Bold', default: 'Georgia, serif' }),
-    fontWeight: '700',
+    fontFamily: font.display,
     fontSize: 38,
+    lineHeight: 46,
   },
   settings: {
     width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center', marginRight: space.xs,
@@ -242,5 +242,5 @@ const styles = StyleSheet.create({
   },
   ring: { borderRadius: radius.pill },
   ringCount: { fontFamily: font.bold, fontVariant: ['tabular-nums'] },
-  tabDock: { marginTop: space.sm, marginHorizontal: space.sm, padding: space.xs, borderRadius: radius.md, borderWidth: 1 },
+  tabDock: { marginTop: space.sm, marginHorizontal: space.lg },
 });

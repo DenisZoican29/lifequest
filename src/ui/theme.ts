@@ -13,7 +13,7 @@ const light = {
   surface: '#FFFFFF',
   border: '#E6ECE6',
   ink: '#273D35',
-  muted: '#5E6F67',
+  muted: '#55655D',
   faint: '#93A39A',
 
   forest: '#316E54',
@@ -23,12 +23,14 @@ const light = {
   sky: '#BDE7F6',
   peach: '#FFE4D1',
   gold: '#F9C766',
-  goldInk: '#9A6B12',
+  goldInk: '#86590C',
   lavender: '#E7DFF9',
   cream: '#F8EFE3',
   rose: '#FBE3E3',
-  roseInk: '#B4474B',
+  roseInk: '#9E3B40',
   track: '#E3EAE5',
+  /** Segmented control: the selected thumb must stand out from its track (3:1 in dark). */
+  segment: { track: '#E3EAE5', thumb: '#FFFFFF' },
   input: { fill: '#F5F8F6', border: '#D9E3DD', selection: '#E0EFE6', accent: '#377557' },
   mapWater: '#EDF4F7',
   mapWaterDeep: '#DCE9ED',
@@ -39,7 +41,7 @@ const light = {
   mapLabel: '#F5FAFC',
   questColors: { green: '#316E54', blue: '#2567AB', purple: '#6945AB', pink: '#A33F73', orange: '#A34822', gold: '#806017' } satisfies Record<QuestColor, string>,
   /** Categorical series (goals overview), fixed order; validated with the dataviz palette checks on #FFFFFF. */
-  series: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6'],
+  series: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#2E8C7E', '#6250d6'],
 
   shell: '#EEF1EA', // outside the phone-width shell on desktop
   shadow: 'rgba(39, 61, 53, 0.06)',
@@ -57,7 +59,7 @@ const dark: typeof light = {
   forest: '#5FB088',
   forestBright: '#6FC497',
   onForest: '#0D1F16',
-  mint: '#1F3A2C',
+  mint: '#24402F',
   sky: '#18333F',
   peach: '#3A2A20',
   gold: '#F9C766',
@@ -67,6 +69,7 @@ const dark: typeof light = {
   rose: '#3D2224',
   roseInk: '#F08F92',
   track: '#2A3832',
+  segment: { track: '#0B100D', thumb: '#4D685A' },
   input: { fill: '#202D26', border: '#35473D', selection: '#30483A', accent: '#87C8A2' },
   mapWater: '#21313B',
   mapWaterDeep: '#2D4654',
@@ -77,7 +80,7 @@ const dark: typeof light = {
   mapLabel: '#F5FAFC',
   questColors: { green: '#79C89D', blue: '#83B8F5', purple: '#B9A1F8', pink: '#F097C4', orange: '#F8A379', gold: '#E8BE5E' },
   /** Same hues, stepped for the dark surface (validated on #1A241F). */
-  series: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9'],
+  series: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#3FA392', '#9085e9'],
 
   shell: '#0C110E',
   shadow: 'rgba(0, 0, 0, 0.3)',
@@ -95,17 +98,21 @@ export function usePalette(): Palette {
   return useIsDark() ? dark : light;
 }
 
-/** Lato throughout (spec §02). Use families, not fontWeight, so web and native match. */
+/**
+ * Lato for UI and body (spec §02); Bitter, a slab serif like trail signage, for screen titles and
+ * big numbers. Use families, not fontWeight, so web and native match.
+ */
 export const font = {
   regular: 'Lato_400Regular',
   bold: 'Lato_700Bold',
   black: 'Lato_900Black',
+  display: 'Bitter_700Bold',
 } as const;
 
-/** 8 pt grid; card padding 16–24. */
+/** 4 pt grid; card padding 16. */
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-/** Cards 16–24, hero cards up to 32, pills fully round. */
-export const radius = { sm: 12, md: 16, lg: 22, xl: 28, pill: 999 } as const;
+/** Chips and small controls 10, controls 12, cards 16, hero cards and dialogs 24, pills fully round. */
+export const radius = { sm: 10, md: 12, lg: 16, xl: 24, pill: 999 } as const;
 export const TOUCH = 44;
 /** Mobile reference width 390; the desktop POC centres a phone-width shell. */
 export const SHELL_WIDTH = 430;

@@ -9,12 +9,12 @@ import { isAwake, sleepingSince } from '@/domain/sleep';
 import { useStore } from '@/state/store';
 
 import { Coin } from './art';
-import { Card, Ionicons, Row, StatusChip, T } from './components';
+import { Card, Ionicons, Row, T } from './components';
 import { QuestMark } from './goal-mark';
 import { NotDoneSheet } from './not-done-sheet';
 import { completeQuest } from './quest-completion';
 import { SwipeToLog } from './swipe-to-log';
-import { radius, space, usePalette } from './theme';
+import { font, radius, space, usePalette } from './theme';
 import { taskRepeatWord } from './visuals';
 
 /** "1 of 3 this week", or "2 to go · 1 day left" when running behind. */
@@ -86,6 +86,9 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
   const dateChip = open && !side && (
     item.overdue && !quota ? 'Overdue' : showDue && future ? `${task.window ? 'Starts ' : ''}${formatFriendly(due, today)}` : undefined
   );
+  // One status per row, always on the right: a main quest's date or "Overdue" replaces its repeat word.
+  const slot = !side && dateChip ? dateChip : timing;
+  const late = item.overdue && (side || dateChip === 'Overdue');
   const completedOn = occurrence.completedOn;
   const closedLabel = !task.active ? 'Archived'
     : asleepSince ? `Sleeping since ${format(fromLocalDate(asleepSince), 'd MMM')}`
@@ -139,7 +142,6 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
                   )}
                 </Row>
               )}
-              {!!dateChip && <StatusChip tone={item.overdue ? 'overdue' : 'neutral'} label={dateChip} />}
             </>
           ) : <T kind="meta">{contextLabel ? `${contextLabel} · ${closedLabel}` : closedLabel}</T>}
         </View>
@@ -150,9 +152,9 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
               <T kind="meta" color={missed ? p.roseInk : p.muted} style={styles.quotaPeriod}>{period}</T>
             </View>
           ) : (
-            <View style={[styles.repeat, { backgroundColor: side && item.overdue ? p.rose : soon ? p.cream : p.track }, soon && styles.soon]}>
+            <View style={[styles.repeat, { backgroundColor: late ? p.rose : soon ? p.cream : p.track }, soon && styles.soon]}>
               {soon && <Ionicons name="warning" size={13} color={p.goldInk} aria-hidden />}
-              <T kind="meta" color={side && item.overdue ? p.roseInk : soon ? p.goldInk : p.ink} style={styles.repeatText}>{timing}</T>
+              <T kind="meta" color={late ? p.roseInk : soon ? p.goldInk : p.ink} style={[styles.repeatText, late && styles.late]}>{slot}</T>
             </View>
           )
         ) : asleepSince ? <Ionicons name="moon-outline" size={18} color={p.muted} aria-hidden />
@@ -165,13 +167,14 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
 
 const styles = StyleSheet.create({
   list: { padding: 0, gap: 0, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.sm, minHeight: 60 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md, minHeight: 56 },
   standalone: { borderWidth: 1, borderRadius: radius.lg },
   pressed: { opacity: 0.75 },
-  details: { flex: 1, paddingVertical: space.sm + 2, gap: 3 },
+  details: { flex: 1, paddingVertical: space.md, gap: 2 },
   repeat: { maxWidth: '38%', borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: space.xs },
   quota: { maxWidth: '38%', alignItems: 'flex-end', gap: 1, paddingLeft: space.sm },
   repeatText: { textAlign: 'center' },
+  late: { fontFamily: font.bold },
   soon: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   quotaCount: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   quotaPeriod: { textAlign: 'right' },
