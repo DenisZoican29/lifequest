@@ -41,7 +41,7 @@ The app-wide redesign is in [`docs/spec-app-redesign.md`](docs/spec-app-redesign
   - **1 time per period** works like a regular repeat. Choose whether the next one is due *after I complete it* or *on a fixed schedule*.
   - **2 or more times per period** makes a target. Weeks run Monday to Sunday and months start on the 1st. Every tick pays the reward. You can log several on the same day; once the target is met it waits for the next period. Missed sessions are not carried over and it never shows as overdue. The row shows *1 of 3 this week*, or *2 to go · 1 day left* when you're behind (no warning in a partial first week). *Skip rest of this week* jumps to the next period.
 - **Between dates:** Custom → **Between dates** sets *N times between a start and an end date* (e.g. 4 times from 20 Nov to 1 Dec). Log it like a times-per-week quest. If the end date passes before you reach N, it shows **Not done**; tap it to **give it more time** (progress kept) or **delete** it. See [`docs/spec-date-range-quests.md`](docs/spec-date-range-quests.md).
-- **Finishing a quest:** every quest you can do now has a round button at the end of its row, on Today, Quests and the goal page. A tick finishes it; a **+** logs one more. Tapping the rest of the row opens the quest. A second tap within 0.7 s is ignored, so the next row sliding up can't be finished by accident.
+- **Finishing a quest:** every quest you can do now has a round button at the end of its row, on Today, Quests and the goal page. A tick finishes it; a **+** logs one more. Tapping the rest of the row opens the quest. A second tap within 0.7 s is ignored, so the next row sliding up can't be finished by accident. The message at the top offers **Undo** for 5 seconds (only for the latest one); friends see a completion only after that.
 - **Logging multi-time quests:** quests with 2+ times per period show their count (*1 of 3*) next to the **+** button. You can also swipe: **Swipe the row to the right** past about half its width to log +1; it says *Release to log* once you're far enough. Drag back or let go early to cancel, and a tap still opens the editor. Screen readers get a "Log one" action instead of the swipe. Repeated logs collapse into a single row in the lists.
 - **Sleep mode:** for a break such as a holiday, open a quest or side quest → **Quest activity** → **Put to sleep**. It leaves Today, is never due or overdue, and doesn't count in goal status, charts or streaks. Sleeping quests are listed under **Sleeping (N)** on the Quests tab; open one and press **Wake up**. Days slept stay out of the stats afterwards, dates that passed move to today (or the next slot of a fixed schedule), and completed history and coins are kept. A week or other period with any sleep in it only counts if you reached its target.
 - **Archived:** archived quests are listed under **Archived (N)** at the bottom of the Quests tab. Open one and press **Restore quest** to make it due again today.
@@ -108,7 +108,7 @@ double purchases even when the UI is working from stale data (spec FR-16).
 | Recurrence | Per quest: *after completion* (default), *fixed schedule*, or *N times per period* (calendar-aligned). Missed slots are skipped, not stacked |
 | Overdue | Stays visible ("A little behind schedule"). Paid once when completed. Side quests can be snoozed 3 days or rescheduled |
 | Completing a repeating quest again | Once per turn. After that, **Mark done** waits for the next day or period; doing a quest before its due date still works |
-| Unchecking a completed quest | Not supported. Completions are final, which keeps the ledger simple |
+| Unchecking a completed quest | **Undo** for 5 seconds after completing: it reopens the quest and removes the coins and the next repeat. After that, completions are final, which keeps the ledger simple |
 | Deselecting an app | Minutes it already used today still count. Time is never refunded |
 | Goal progress | Status from how well linked quests are kept over the last 4 weeks; each quest weighs the same (spec addendum A1). Milestones are optional checkpoints |
 | Sub-goals | Not built. Milestones only (the spec's `parentGoalId` is omitted) |
@@ -125,3 +125,5 @@ Data is saved in a SQLite file on the phone (`lifequest.db`), so it survives clo
 ## Not yet built
 
 Data export/import, offline PWA caching (T-10), and native iOS/Android blockers (phases 5–6).
+
+Optional, maybe later: **custom rewards** in the Time Bank (add your own treats with a coin price, like *Takeaway night, 150 coins*).

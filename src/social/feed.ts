@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 
+import { UNDO_MS } from '../domain/commands';
 import { addPeriod, fromLocalDate, toLocalDate } from '../domain/dates';
 import { weekBounds } from '../domain/selectors';
 import type { LocalDate, Snapshot } from '../domain/types';
@@ -73,6 +74,8 @@ export interface ShareCandidate {
 
 /** Shared events older than this are not sent (the feed shows at most a week). */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** A completion waits this long before friends see it, because it can still be undone. */
+export const SHARE_DELAY_MS = UNDO_MS + 1000;
 
 /**
  * What this device should share now (spec: Sharing choices): quest completions and goals marked
@@ -87,6 +90,8 @@ export function shareCandidates(s: Snapshot, sharing: Sharing, now: Date): Share
     const tasks = new Map(s.tasks.map((t) => [t.id, t]));
     for (const o of s.occurrences) {
       if (o.status !== 'completed' || !o.completedAt || o.completedAt < since) continue;
+      const age = now.getTime() - Date.parse(o.completedAt);
+      if (age >= 0 && age < SHARE_DELAY_MS) continue;
       const task = tasks.get(o.taskDefinitionId);
       if (!task) continue;
       out.push({

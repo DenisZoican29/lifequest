@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { applyChangeSet } from '../src/data/repository';
-import { completeOccurrence, completeOnboarding, createGoal, createTask, deleteGoal, deleteTask, setTheme, updateTask } from '../src/domain/commands';
+import { completeOccurrence, completeOnboarding, createGoal, createTask, deleteGoal, deleteTask, setTheme, undoCompletion, updateTask } from '../src/domain/commands';
 import { createClock, type Clock } from '../src/domain/dates';
 import { coinBalance } from '../src/domain/economy';
 import type { ChangeSet, Snapshot } from '../src/domain/types';
@@ -93,6 +93,25 @@ async function pair() {
 }
 
 describe('sync', () => {
+  it('an undone completion disappears from the other device, even if it was already synced', async () => {
+    const { phone, laptop } = await pair();
+    const id = addQuest(phone, 'Read');
+    const before = phone.s.occurrences.find((o) => o.taskDefinitionId === id)!;
+    let done!: ChangeSet;
+    phone.run((s, c) => (done = completeOccurrence(s, c, before.id)));
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    expect(laptop.s.wallet).toHaveLength(1);
+
+    phone.run((s) => undoCompletion(s, before, done));
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    for (const d of [phone, laptop]) {
+      expect(d.s.wallet).toEqual([]);
+      expect(d.s.occurrences).toEqual([expect.objectContaining({ id: before.id, status: 'open' })]);
+    }
+  });
+
   it('a quest added on one device shows up on the other', async () => {
     const { phone, laptop } = await pair();
     addQuest(phone, 'Read 20 minutes');

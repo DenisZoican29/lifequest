@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { completeOccurrence, createGoal, createTask, setGoalStatus } from '../src/domain/commands';
+import { completeOccurrence, createGoal, createTask, setGoalStatus, UNDO_MS } from '../src/domain/commands';
 import type { ActivityEvent } from '../src/social/api';
-import { actionText, feedDays, shareCandidates, sprigNote } from '../src/social/feed';
+import { actionText, feedDays, SHARE_DELAY_MS, shareCandidates, sprigNote } from '../src/social/feed';
 import { world } from './helpers';
 
 // docs/spec-friends-activity.md. The test clock is Monday 16 Nov 2026, 10:00 local.
@@ -92,6 +92,13 @@ describe('what this device shares', () => {
       { key: `quest:${occ.id}`, kind: 'quest', questType: 'main', occurredAt: completedAt },
     ]);
     expect(shareCandidates(w.s, { ...off, completions: true, completionsSince: before, titles: true }, now)[0].title).toBe('Morning stretch');
+  });
+
+  it('a completion waits until it can no longer be undone', () => {
+    const { w, completedAt } = done();
+    const at = (ms: number) => shareCandidates(w.s, { ...off, completions: true, completionsSince: '2000-01-01T00:00:00.000Z' }, new Date(Date.parse(completedAt) + ms));
+    expect(at(UNDO_MS)).toEqual([]);
+    expect(at(SHARE_DELAY_MS)).toHaveLength(1);
   });
 
   it('a goal marked completed is a milestone, never with its title', () => {

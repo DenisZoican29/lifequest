@@ -9,6 +9,8 @@ import {
   purchaseTime,
   setSelectedApps,
   shiftDays,
+  undoCompletion,
+  type TaskInput,
 } from '../src/domain/commands';
 import { allowanceFor, coinBalance, computeDayAllowance } from '../src/domain/economy';
 import { applyChangeSet } from '../src/data/repository';
@@ -55,6 +57,53 @@ describe('allowance calculation', () => {
     expect(day.remainingMinutes).toBe(0);
     expect(day.blocked).toBe(true);
     expect(day.usedMinutes).toBe(25);
+  });
+});
+
+describe('undo a completion', () => {
+  const complete = (w: ReturnType<typeof world>) => {
+    const before = openOcc(w);
+    const done = completeOccurrence(w.s, w.clock, before.id);
+    w.run(() => done);
+    return { before, done };
+  };
+  const repeating = (extra: Partial<TaskInput>) => {
+    const w = world();
+    w.run((s, c) => createTask(s, c, { title: 'Gym', description: '', taskType: 'main', rewardCoins: 10, dueAt: c.today(), ...extra }));
+    return w;
+  };
+
+  it.each([
+    ['a one-off', {}],
+    ['a daily quest', { recurrence: { frequency: 'day', interval: 1, anchorPolicy: 'completion' } }],
+    ['a times-per-week quest', { recurrence: { frequency: 'week', interval: 1, anchorPolicy: 'calendar', timesPerPeriod: 3 } }],
+    ['a quest without a reward', { rewardCoins: 0 }],
+  ] as [string, Partial<TaskInput>][])('puts everything back for %s, and it can be completed again', (_name, extra) => {
+    const w = repeating(extra);
+    const start = w.s;
+    const { before, done } = complete(w);
+    w.run((s) => undoCompletion(s, before, done));
+    expect(w.s.occurrences).toEqual(start.occurrences);
+    expect(w.s.wallet).toEqual([]);
+    complete(w);
+    expect(coinBalance(w.s.wallet)).toBe(extra.rewardCoins ?? 10);
+  });
+
+  it('refuses once the coins are spent, so the balance never goes negative', () => {
+    const w = setup(50);
+    const { before, done } = complete(w);
+    w.run((s, c) => purchaseTime(s, c, 'pack-30', 'i1'));
+    expect(() => undoCompletion(w.s, before, done)).toThrow(/already spent/);
+  });
+
+  it('refuses a second undo, and when the next turn was already logged', () => {
+    const w = repeating({ recurrence: { frequency: 'week', interval: 1, anchorPolicy: 'calendar', timesPerPeriod: 3 } });
+    const first = complete(w);
+    const second = complete(w);
+    expect(() => undoCompletion(w.s, first.before, first.done)).toThrow(/changed since/);
+    w.run((s) => undoCompletion(s, second.before, second.done));
+    expect(() => undoCompletion(w.s, second.before, second.done)).toThrow(/changed since/);
+    expect(coinBalance(w.s.wallet)).toBe(10);
   });
 });
 

@@ -194,7 +194,7 @@ The current Azure sync API stores one private document per user and explicitly p
   - `src/state/friends.ts`: session state, refresh, cheers, sharing
   - `src/ui/friends.tsx`: avatar, activity row, person row, offline notice
 - **Screens:** `src/app/friends/` (index, people, add, name, sharing) and `src/app/friend/[name].tsx` (friend detail).
-- **Automatic sharing:** new completions are shared about 3 seconds after any change, once the matching sharing type is on. The event ID is a hash of the account and the occurrence, so the same completion seen on two devices is stored once.
+- **Automatic sharing:** new completions are shared about 6 seconds after they happen, when they can no longer be undone, once the matching sharing type is on. The event ID is a hash of the account and the occurrence, so the same completion seen on two devices is stored once.
 - **Goal milestones:** a goal marked completed (the app has no separate milestone screen).
 - **Delete all data:** also deletes the Friends account, its name, connections and events.
 

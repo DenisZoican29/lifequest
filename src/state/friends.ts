@@ -2,7 +2,7 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { create } from 'zustand';
 
 import { socialApi, FriendsError, type ActivityEvent, type MyAccount, type People, type Sharing } from '@/social/api';
-import { shareCandidates, weekStartIso } from '@/social/feed';
+import { SHARE_DELAY_MS, shareCandidates, weekStartIso } from '@/social/feed';
 import { toLocalDate } from '@/domain/dates';
 
 import { useStore } from './store';
@@ -163,7 +163,7 @@ export function startFriends() {
   useStore.subscribe((s, prev) => {
     if (s.snapshot === prev.snapshot) return;
     clearTimeout(timer);
-    timer = setTimeout(() => void publishShares(), 3000);
+    timer = setTimeout(() => void publishShares(), SHARE_DELAY_MS + 500);
   });
   if (account) void refreshFriends();
 }

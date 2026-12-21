@@ -535,6 +535,38 @@ export function completeOccurrence(s: Snapshot, clock: Clock, occurrenceId: stri
   });
 }
 
+/** How long a completion can be undone. Friends see it only after this. */
+export const UNDO_MS = 5000;
+
+/**
+ * Takes back a completion made a moment ago: reopens the quest and removes its reward and the next
+ * occurrence. `before` is the occurrence as it was, `done` what `completeOccurrence` returned.
+ * Refuses when anything that depends on the completion has changed since.
+ */
+export function undoCompletion(s: Snapshot, before: TaskOccurrence, done: ChangeSet): ChangeSet {
+  const [completed, ...next] = done.put.occurrences ?? [];
+  const reward = done.put.wallet?.[0];
+  const now = s.occurrences.find((o) => o.id === before.id);
+  const task = s.tasks.find((t) => t.id === before.taskDefinitionId);
+  const untouched =
+    task?.active &&
+    now?.status === 'completed' &&
+    now.completedAt === completed?.completedAt &&
+    next.every((n) => s.occurrences.some((o) => o.id === n.id && o.status === 'open' && o.scheduledFor === n.scheduledFor));
+  if (!untouched) throw new DomainError('invalid', "This quest has changed since, so it can't be undone.");
+  if (reward && coinBalance(s.wallet) < reward.coinDelta) {
+    throw new DomainError('insufficient-funds', "You already spent these coins, so this can't be undone.");
+  }
+  return changes({
+    put: { occurrences: [before] },
+    delete: { occurrences: next.map((o) => o.id), wallet: reward ? [reward.id] : [] },
+    guards: [
+      ...next.map((o) => ({ kind: 'occurrenceOpen' as const, occurrenceId: o.id })),
+      ...(reward ? [{ kind: 'minBalance' as const, coins: reward.coinDelta }] : []),
+    ],
+  });
+}
+
 /** Skips a recurring occurrence without reward and schedules the next one (quota quests: the next period). */
 export function skipOccurrence(s: Snapshot, clock: Clock, occurrenceId: string): ChangeSet {
   const occ = find(s.occurrences, occurrenceId, 'Quest');

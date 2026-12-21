@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { Repository } from '../src/data/repository';
-import { completeOccurrence, completeOnboarding, createTask, logMockUsage, purchaseTime, setTheme } from '../src/domain/commands';
+import { completeOccurrence, completeOnboarding, createTask, logMockUsage, purchaseTime, setTheme, undoCompletion } from '../src/domain/commands';
 import { coinBalance } from '../src/domain/economy';
 import { clockAt } from './helpers';
 
@@ -45,6 +45,24 @@ export function repositoryContract(fresh: () => Repository, persistent: () => ()
     const cs = completeOccurrence(s, clockAt(s), s.occurrences[0].id);
     const results = await Promise.allSettled([repo.commit(cs), repo.commit(cs)]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(coinBalance((await repo.load()).wallet)).toBe(10);
+  });
+
+  it('an undone completion is gone from storage, and completing again pays once', async () => {
+    const repo = fresh();
+    let s = await repo.load();
+    await repo.commit(createTask(s, clockAt(s), { title: 'T', description: '', taskType: 'main', rewardCoins: 10, dueAt: '2026-11-16', recurrence: { frequency: 'day', interval: 1, anchorPolicy: 'completion' } }));
+    const start = await repo.load();
+    const before = start.occurrences[0];
+    const done = completeOccurrence(start, clockAt(start), before.id);
+    await repo.commit(done);
+    s = await repo.load();
+    await repo.commit(undoCompletion(s, before, done));
+    s = await repo.load();
+    expect(s.occurrences).toEqual([expect.objectContaining({ id: before.id, status: 'open' })]);
+    expect(s.occurrences[0].completedAt ?? undefined).toBeUndefined();
+    expect(s.wallet).toEqual([]);
+    await repo.commit(completeOccurrence(s, clockAt(s), before.id));
     expect(coinBalance((await repo.load()).wallet)).toBe(10);
   });
 

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Coin } from './art';
 import { Ionicons } from './components';
 import { nativeDriver, useReducedMotion } from './motion';
-import { font, radius, softShadow, space, usePalette } from './theme';
+import { font, insetFocus, radius, softShadow, space, TOUCH, usePalette } from './theme';
 
 export interface Celebration {
   kind: 'goal' | 'log' | 'complete';
@@ -12,6 +12,8 @@ export interface Celebration {
   detail?: string;
   coins?: number;
   progress?: { done: number; total: number };
+  /** Shows an Undo button while the card is up. */
+  onUndo?: () => void;
 }
 
 const sparks = [
@@ -24,7 +26,7 @@ const sparks = [
 ];
 
 /** Compact success feedback anchored to the existing toast area. */
-export function CelebrationCard({ kind, title, detail, coins = 0, progress }: Celebration) {
+export function CelebrationCard({ kind, title, detail, coins = 0, progress, onUndo }: Celebration) {
   const p = usePalette();
   const reduced = useReducedMotion();
   const [motion] = useState(() => new Animated.Value(1));
@@ -51,9 +53,9 @@ export function CelebrationCard({ kind, title, detail, coins = 0, progress }: Ce
   const sparkOpacity = motion.interpolate({ inputRange: [0, 0.24, 0.65, 1], outputRange: [0, 1, 0.85, 0] });
 
   return (
-    <View testID={`celebration-${kind}`} style={[styles.card, softShadow(p), { backgroundColor: p.surface, borderColor: p.border }]}>
-      <View style={styles.row}>
-        <View style={styles.badgeSlot} aria-hidden>
+    <View testID={`celebration-${kind}`} pointerEvents="box-none" style={[styles.card, softShadow(p), { backgroundColor: p.surface, borderColor: p.border }]}>
+      <View pointerEvents="box-none" style={styles.row}>
+        <View pointerEvents="none" style={styles.badgeSlot} aria-hidden>
           <Animated.View style={[styles.badge, { backgroundColor: tint, transform: [{ scale: badgeScale }] }]}>
             <Ionicons name={icon} size={21} color={color} />
           </Animated.View>
@@ -81,19 +83,24 @@ export function CelebrationCard({ kind, title, detail, coins = 0, progress }: Ce
             </View>
           )}
         </View>
-        <View style={styles.copy}>
+        <View pointerEvents="none" style={styles.copy}>
           <Text style={[styles.title, { color: p.ink }]}>{title}</Text>
           {detail && <Text style={[styles.detail, { color: p.muted }]}>{detail}</Text>}
         </View>
         {coins > 0 && (
-          <View style={[styles.reward, { backgroundColor: p.cream }]}>
+          <View pointerEvents="none" style={[styles.reward, { backgroundColor: p.cream }]}>
             <View aria-hidden><Coin size={15} /></View>
             <Text accessibilityLabel={`+${coins} ${coins === 1 ? 'coin' : 'coins'}`} style={[styles.rewardText, { color: p.goldInk }]}>+{coins}</Text>
           </View>
         )}
+        {onUndo && (
+          <Pressable accessibilityRole="button" onPress={onUndo} style={({ pressed }) => [styles.undo, insetFocus(p), pressed && { opacity: 0.6 }]}>
+            <Text style={[styles.undoText, { color: p.forest }]}>Undo</Text>
+          </Pressable>
+        )}
       </View>
       {progress && (
-        <View aria-hidden style={[styles.track, { backgroundColor: p.track }]}>
+        <View pointerEvents="none" aria-hidden style={[styles.track, { backgroundColor: p.track }]}>
           <Animated.View
             style={[
               styles.fill,
@@ -125,6 +132,8 @@ const styles = StyleSheet.create({
   detail: { fontFamily: font.regular, fontSize: 13, lineHeight: 17 },
   reward: { flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 6 },
   rewardText: { fontFamily: font.bold, fontSize: 14 },
+  undo: { minWidth: TOUCH, minHeight: TOUCH, marginVertical: -space.xs, marginLeft: -space.xs, marginRight: -space.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  undoText: { fontFamily: font.bold, fontSize: 15 },
   track: { height: 4, borderRadius: radius.pill, overflow: 'hidden' },
   fill: { flex: 1, borderRadius: radius.pill, transformOrigin: 'left center' },
 });

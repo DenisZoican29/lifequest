@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
+import { UNDO_MS } from '@/domain/commands';
+
 import { Coin } from './art';
 import { CelebrationCard, type Celebration } from './celebration';
 import { Ionicons } from './components';
@@ -32,14 +34,14 @@ export function ToastHost() {
   const { notice, id, hide } = useToast();
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(hide, notice.kind === 'toast' ? 2600 : 3200);
+    const timer = setTimeout(hide, notice.kind === 'toast' ? 2600 : notice.onUndo ? UNDO_MS : 3200);
     return () => clearTimeout(timer);
   }, [id, notice, hide]);
 
   return (
-    <View pointerEvents="none" style={[styles.wrap, { top: top + space.xl }]} accessibilityLiveRegion="polite">
+    <View pointerEvents="box-none" style={[styles.wrap, { top: top + space.xl }]} accessibilityLiveRegion="polite">
       {notice?.kind === 'toast' && <BasicToast message={notice.message} tone={notice.tone} />}
-      {notice && notice.kind !== 'toast' && <CelebrationCard key={id} {...notice} />}
+      {notice && notice.kind !== 'toast' && <CelebrationCard key={id} {...notice} onUndo={notice.onUndo && (() => { hide(); notice.onUndo?.(); })} />}
     </View>
   );
 }
@@ -52,7 +54,7 @@ function BasicToast({ message, tone }: { message: string; tone: Tone }) {
     coin: { bg: p.cream, fg: p.ink },
   }[tone];
   return (
-    <View style={[styles.toast, { backgroundColor: c.bg, borderColor: p.border }, softShadow(p)]}>
+    <View pointerEvents="none" style={[styles.toast, { backgroundColor: c.bg, borderColor: p.border }, softShadow(p)]}>
       {tone === 'coin' ? <Coin size={20} /> : <Ionicons name={tone === 'error' ? 'information-circle' : 'checkmark-circle'} size={19} color={c.fg} aria-hidden />}
       <Text style={{ color: c.fg, fontFamily: font.bold, fontSize: 15, flexShrink: 1 }}>{message}</Text>
     </View>
