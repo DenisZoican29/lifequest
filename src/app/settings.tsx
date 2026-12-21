@@ -6,22 +6,32 @@ import { setBaseAllowance, setOffers, setSelectedApps, setTheme } from '@/domain
 import type { ThemePreference } from '@/domain/types';
 import { enabledApps } from '@/domain/economy';
 import { refreshFriends, useFriends } from '@/state/friends';
-import { storageIsDurable, useStore } from '@/state/store';
+import { storageIsDurable, useStore, type FieldError, type Result } from '@/state/store';
 import { deleteAllData, useSync } from '@/state/sync';
 import { SyncError } from '@/sync/remote';
 import { AppPicker, type PickedApp } from '@/ui/app-picker';
 import { Button, Card, ConfirmDialog, Field, Row, Screen, SectionLabel, Segmented, DemoBanner, T } from '@/ui/components';
 import { SyncCard } from '@/ui/sync-card';
+import { usePalette } from '@/ui/theme';
 import { toast } from '@/ui/toast';
 
 /** Settings (addendum A4 §5): Appearance, Screen time (allowance, apps, prices) and Data. */
 export default function Settings() {
   const s = useStore((st) => st.snapshot);
   const run = useStore((st) => st.run);
+  const p = usePalette();
 
   const [minutes, setMinutes] = useState(String(s.settings.baseDailyMinutes));
   const [apps, setApps] = useState<PickedApp[]>(enabledApps(s.apps).map((a) => ({ appRef: a.appRef, label: a.label })));
   const [offers, setOffersDraft] = useState(s.settings.offers.map((o) => ({ ...o, minutes: String(o.minutes), coins: String(o.coins) })));
+  const [error, setError] = useState<FieldError>();
+  const errorAt = (field: string) => (error?.field === field ? error.message : undefined);
+  /** Success is a short message; a problem stays at its field until you change it. */
+  const report = (res: Result, saved: string) => {
+    if (res.ok) toast(saved);
+    else if (res.field) setError({ field: res.field, message: res.message });
+    else toast(res.message, 'error');
+  };
   const [confirmErase, setConfirmErase] = useState(false);
   const synced = useSync((st) => st.status !== 'off');
   const friendsRefreshing = useFriends((st) => st.refreshing);
@@ -39,18 +49,25 @@ export default function Settings() {
   };
 
   const saveMinutes = async () => {
+    setError(undefined);
     const res = await run((st, c) => setBaseAllowance(st, c, Number(minutes)));
-    toast(res.ok ? 'Daily allowance saved' : res.message, res.ok ? 'success' : 'error');
+    report(res, 'Daily allowance saved');
   };
   const saveApps = async () => {
-    if (apps.length === 0) return toast('Select at least one app', 'error');
+    if (apps.length === 0) return setError({ field: 'apps', message: 'Select at least one app.' });
+    setError(undefined);
     const res = await run((st, c) => setSelectedApps(st, c, apps));
-    toast(res.ok ? 'Restricted apps saved' : res.message, res.ok ? 'success' : 'error');
+    report(res, 'Restricted apps saved');
+  };
+  const editOffer = (index: number, patch: { minutes?: string; coins?: string }) => {
+    setOffersDraft(offers.map((x, j) => (j === index ? { ...x, ...patch } : x)));
+    setError(undefined);
   };
   const saveOffers = async () => {
+    setError(undefined);
     const parsed = offers.map((o) => ({ id: o.id, minutes: Number(o.minutes), coins: Number(o.coins) }));
     const res = await run((st, c) => setOffers(st, c, parsed));
-    toast(res.ok ? 'Prices saved' : res.message, res.ok ? 'success' : 'error');
+    report(res, 'Prices saved');
   };
 
   return (
@@ -76,8 +93,9 @@ export default function Settings() {
         <Field
           label="Free minutes per day"
           value={minutes}
-          onChangeText={setMinutes}
+          onChangeText={(v) => { setMinutes(v); setError(undefined); }}
           numeric
+          error={errorAt('minutes')}
           hint="Shared by all restricted apps. Changes apply to today immediately."
         />
         <Button title="Save allowance" kind="secondary" compact onPress={saveMinutes} style={{ alignSelf: 'flex-start' }} />
@@ -85,10 +103,11 @@ export default function Settings() {
 
       <Card>
         <T kind="bodyStrong">Restricted apps</T>
-        <AppPicker value={apps} onChange={setApps} known={known} />
+        <AppPicker value={apps} onChange={(next) => { setApps(next); setError(undefined); }} known={known} />
         <T kind="small">
           Removing an app stops tracking it from now on. Minutes it already used today still count — time is never refunded.
         </T>
+        {errorAt('apps') && <View accessibilityLiveRegion="polite"><T kind="small" color={p.roseInk}>{errorAt('apps')}</T></View>}
         <Button title="Save apps" kind="secondary" compact onPress={saveApps} style={{ alignSelf: 'flex-start' }} />
       </Card>
 
@@ -97,10 +116,10 @@ export default function Settings() {
         {offers.map((o, i) => (
           <Row key={o.id} style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
-              <Field label="Minutes" value={o.minutes} numeric onChangeText={(v) => setOffersDraft(offers.map((x, j) => (j === i ? { ...x, minutes: v } : x)))} />
+              <Field label="Minutes" value={o.minutes} numeric error={errorAt(`${o.id}.minutes`)} onChangeText={(v) => editOffer(i, { minutes: v })} />
             </View>
             <View style={{ flex: 1 }}>
-              <Field label="Coins" value={o.coins} numeric onChangeText={(v) => setOffersDraft(offers.map((x, j) => (j === i ? { ...x, coins: v } : x)))} />
+              <Field label="Coins" value={o.coins} numeric error={errorAt(`${o.id}.coins`)} onChangeText={(v) => editOffer(i, { coins: v })} />
             </View>
           </Row>
         ))}

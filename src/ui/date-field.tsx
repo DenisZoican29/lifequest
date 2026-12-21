@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { StyleSheet, View, type Pressable } from 'react-native';
 
 import { addPeriod, formatFriendly, fromLocalDate, isLocalDate } from '@/domain/dates';
 import type { LocalDate } from '@/domain/types';
@@ -66,7 +66,7 @@ export function DateField({
  * A date chosen from the calendar. With `onClear`, the date is optional: an empty value reads
  * "No due date" and a clear button sits beside a chosen date (addendum A4 §4).
  */
-export function CalendarDateField({ label, value, today, minDate, onChange, onClear, emptyLabel = 'No due date' }: {
+export function CalendarDateField({ label, value, today, minDate, onChange, onClear, emptyLabel = 'No due date', error }: {
   label: string;
   value: LocalDate;
   today: LocalDate;
@@ -75,21 +75,30 @@ export function CalendarDateField({ label, value, today, minDate, onChange, onCl
   onClear?: () => void;
   /** Shown when an optional date is empty ("No deadline"). */
   emptyLabel?: string;
+  /** Shown under the field, which is focused when it appears. */
+  error?: string;
 }) {
   const p = usePalette();
   const [open, setOpen] = useState(false);
   const selected = isLocalDate(value) ? value : undefined;
   const caption = selected ? format(fromLocalDate(selected), 'd MMM yyyy') : onClear ? emptyLabel : 'Choose a date';
   const tooEarly = selected && minDate && selected < minDate;
+  const problem = error ?? (tooEarly ? 'Choose an end date on or after the start date.' : undefined);
+  const button = useRef<ComponentRef<typeof Pressable>>(null);
+  const failed = Boolean(error);
+  useEffect(() => {
+    if (failed) button.current?.focus?.();
+  }, [failed]);
 
   return (
     <>
       <Row>
         <InputButton
-          accessibilityLabel={`${label}. ${caption}`}
+          ref={button}
+          accessibilityLabel={[label, caption, problem].filter(Boolean).join('. ')}
           aria-expanded={open}
           active={open}
-          invalid={Boolean(tooEarly)}
+          invalid={Boolean(problem)}
           onPress={() => setOpen(true)}
           style={styles.dateButton}>
           <View style={[styles.dateIcon, { backgroundColor: p.input.selection }]} aria-hidden>
@@ -103,7 +112,7 @@ export function CalendarDateField({ label, value, today, minDate, onChange, onCl
         </InputButton>
         {onClear && selected && <IconButton icon="close" label={`Remove ${label.toLowerCase()}`} onPress={onClear} />}
       </Row>
-      {tooEarly && <T kind="meta" color={p.roseInk}>Choose an end date on or after the start date.</T>}
+      {problem && <T kind="small" color={p.roseInk}>{problem}</T>}
       {open && (
         <DatePickerDialog
           title={label}

@@ -24,7 +24,7 @@ import { canWarn, isUndated } from '@/domain/recurrence';
 import { sleepingSince } from '@/domain/sleep';
 import { isQuestColor, type ChangeSet, type QuestColor, type Snapshot, type TaskType } from '@/domain/types';
 import { quotaProgress } from '@/domain/selectors';
-import { useStore, useToday } from '@/state/store';
+import { useStore, useToday, type FieldError } from '@/state/store';
 import { Button, Card, ConfirmDialog, DisclosureCard, DisclosureRow, EmptyState, Field, FormFooter, Ionicons, Row, Screen, Segmented, T, type ChipTone, type IconName } from '@/ui/components';
 import { CalendarDateField, NoDueDateField } from '@/ui/date-field';
 import { DatePickerDialog } from '@/ui/date-range-dialog';
@@ -71,6 +71,8 @@ export default function TaskForm() {
   const [reminder, setReminder] = useState<number | undefined>(existing?.reminderDaysBefore);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<FieldError>();
+  const errorAt = (field: string) => (error?.field === field ? error.message : undefined);
   const [more, setMore] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState<boolean>();
@@ -97,6 +99,7 @@ export default function TaskForm() {
 
   const save = async () => {
     if (saving) return;
+    setError(undefined);
     if (warns && reminder !== undefined && Number.isNaN(reminder)) {
       return toast('Enter how many days or weeks before the deadline to warn.', 'error');
     }
@@ -122,6 +125,7 @@ export default function TaskForm() {
     setSaving(true);
     const res = await run((st, c) => (existing ? updateTask(st, c, existing.id, input) : createTask(st, c, input)));
     setSaving(false);
+    if (!res.ok && (res.field === 'title' || (res.field === 'end' && hasWindow))) return setError({ field: res.field, message: res.message });
     if (!res.ok) return toast(res.message, 'error');
     toast(existing ? 'Quest updated' : isSide ? 'Side quest added' : 'Quest added');
     goBack();
@@ -159,7 +163,7 @@ export default function TaskForm() {
     goBack();
   };
 
-  const titleField = <Field label="Title" value={title} onChangeText={setTitle} placeholder={isSide ? 'e.g. Clean the oven' : 'e.g. Study 30 minutes'} />;
+  const titleField = <Field label="Title" value={title} onChangeText={(v) => { setTitle(v); setError(undefined); }} error={errorAt('title')} placeholder={isSide ? 'e.g. Clean the oven' : 'e.g. Study 30 minutes'} />;
   const descriptionField = <Field label="Description (optional)" value={description} onChangeText={setDescription} placeholder="Optional details" multiline />;
   const appearance = { title, taskType, goalId: isSide ? undefined : goalId, icon, color };
   const hasWindow = isDates(repeat);
@@ -231,7 +235,7 @@ export default function TaskForm() {
 
       <Card style={styles.section}>
         <EditHeading title="Schedule" icon="calendar-number" tone="sky" />
-        <RepeatPicker value={repeat} onChange={setRepeat} allowDateRange />
+        <RepeatPicker value={repeat} onChange={(next) => { setRepeat(next); setError(undefined); }} allowDateRange />
         {daily ? (
           <NoDueDateField label="Due date" note="Available every day. A missed day never becomes overdue." />
         ) : !hasWindow ? (
@@ -246,14 +250,18 @@ export default function TaskForm() {
             today={today}
           />
         ) : (
-          <CalendarDateField label={dateLabel} value={dueAt} onChange={setDueAt} today={today} />
+          <CalendarDateField label={dateLabel} value={dueAt} onChange={(day) => { setDueAt(day); setError(undefined); }} today={today} />
         )}
         {hasWindow && (
           <CalendarDateField
             label="End date"
             value={repeat.end ?? ''}
             minDate={isLocalDate(dueAt) ? dueAt : undefined}
-            onChange={(day) => setRepeat((draft) => ({ ...draft, end: day }))}
+            error={errorAt('end')}
+            onChange={(day) => {
+              setRepeat((draft) => ({ ...draft, end: day }));
+              setError(undefined);
+            }}
             today={today}
           />
         )}

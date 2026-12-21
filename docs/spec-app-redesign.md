@@ -124,6 +124,7 @@ Check each changed screen at 320 and 390 px and within the desktop shell, in bot
 
 ## 7. Implementation notes
 
+- **Form errors** stay at their field until it is edited, and the field is focused. `DomainError.field` says which one. A message at the top is only for success and for problems without a field.
 - **Action feedback.** Creating a goal shows a flag and a small burst of color. Logging a partial quest target shows a check, the updated count, and a progress bar that advances by one entry. Finishing a quest or hitting its target shows a trophy and a brief burst. The card shows coins when the action earns them, stays visible through navigation, and dismisses itself. Completing a quest also shows **Undo** on the card for 5 seconds; taps beside the button still reach the screen behind it. Reduce Motion keeps the same text, icon, and final progress without animation.
 
 - **Shared layout:** Today uses pill tabs below the progress card and Sprig. Quests and Roadmap use underline tabs. Side quest cards use the same neutral surface on Today and Quests. New and edit forms share the calendar field, details cards, and pinned bottom action. Expandable rows inside a form card (**Goal**, **Deadline warning**) use `DisclosureCard`: the row and its expanded content share one bordered card, with the content below a divider on a lightly tinted background (added 23 Nov 2026, at the user's request). Goal deadlines use the same calendar picker.

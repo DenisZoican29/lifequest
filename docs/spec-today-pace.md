@@ -40,14 +40,15 @@ Main and side quests both count.
 
 **What it counts:** every distinct quest of the selected type that is open in today's list or was logged today. A date range that ended unfinished isn't counted, because it waits for "reschedule or delete".
 
-**The text** is "N quests to go today", or "All quests done today" once everything is logged. The line below shows "X of Y done" and a nudge:
+**The text** is "N quests to go today", or "All quests done today" once everything is done. If every quest was logged today but a target is still open (2 of 5 this week), it is "All logged today" and the line below says how many have more to go. The line below shows "X of Y done" and a nudge:
 
 | Situation | Nudge |
 |---|---|
 | Nothing logged, something slipped | Some are late. Start with those. |
 | Nothing logged, nothing late | Pick one and get started. |
 | Some logged | Nice start. Keep going! |
-| All logged | Well done! |
+| All logged, a target still open | 1 has more to go |
+| All done | Well done! |
 
 Today never says you are on track or have time to spare while something is still open.
 

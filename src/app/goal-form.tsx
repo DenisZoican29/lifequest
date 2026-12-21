@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { createGoal, updateGoal, type GoalInput } from '@/domain/commands';
-import { useStore, useToday } from '@/state/store';
+import { useStore, useToday, type FieldError } from '@/state/store';
 import { goalInitials } from '@/domain/goal-mark';
 import { GOAL_COLOR_COUNT, goalSlots } from '@/domain/goal-share';
 import type { Goal } from '@/domain/types';
@@ -30,6 +30,7 @@ export default function GoalForm() {
   const [icon, setIcon] = useState<string | undefined>(goalIconPreset(existing?.icon) ? existing?.icon : undefined);
   const [color, setColor] = useState<number | undefined>(existing?.color);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<FieldError>();
   const p = usePalette();
   // The colour "Automatic" would give: the goal's slot with no colour chosen.
   const draft: Goal = existing
@@ -40,6 +41,7 @@ export default function GoalForm() {
 
   const save = async () => {
     if (saving) return;
+    setError(undefined);
     const input: GoalInput = { title, description, deadline, icon, color };
     setSaving(true);
     const res = await run((st, c) => {
@@ -47,6 +49,7 @@ export default function GoalForm() {
       return { changes, value: changes.put.goals?.[0]?.id };
     });
     setSaving(false);
+    if (!res.ok && res.field) return setError({ field: res.field, message: res.message });
     if (!res.ok) return toast(res.message, 'error');
     if (existing) {
       toast('Goal updated');
@@ -62,21 +65,22 @@ export default function GoalForm() {
       edges={['bottom']}
       footer={(
         <FormFooter>
-          <Button title={saving ? 'Saving…' : existing ? 'Save changes' : 'Create goal'} icon={existing ? 'checkmark' : 'add'} onPress={save} disabled={saving || !title.trim()} />
+          <Button title={saving ? 'Saving…' : existing ? 'Save changes' : 'Create goal'} icon={existing ? 'checkmark' : 'add'} onPress={save} disabled={saving} />
         </FormFooter>
       )}>
       <Stack.Screen options={{ title: existing ? 'Edit goal' : 'New goal' }} />
       <Card style={{ gap: space.md }}>
         <T kind="h3" accessibilityRole="header">Goal details</T>
-        <Field label="Goal" value={title} onChangeText={setTitle} placeholder="e.g. Get a new job" />
+        <Field label="Goal" value={title} onChangeText={(v) => { setTitle(v); setError(undefined); }} error={error?.field === 'title' ? error.message : undefined} placeholder="e.g. Get a new job" />
         <Field label="Why it matters (optional)" value={description} onChangeText={setDescription} placeholder="What does done look like?" multiline />
         <IconPicker title={title} value={icon} onChange={setIcon} ring={ring} />
         <ColorPicker value={color} autoColor={goalColor(p, autoSlot)} onChange={setColor} />
         <CalendarDateField
           label="Deadline (optional)"
           value={deadline}
-          onChange={setDeadline}
-          onClear={() => setDeadline('')}
+          onChange={(day) => { setDeadline(day); setError(undefined); }}
+          onClear={() => { setDeadline(''); setError(undefined); }}
+          error={error?.field === 'deadline' ? error.message : undefined}
           emptyLabel="No deadline"
           today={today}
         />

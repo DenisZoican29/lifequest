@@ -3,7 +3,7 @@
  * tinted cards, calm progress. One primary action per screen.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import {
   Modal,
   Platform,
@@ -408,6 +408,15 @@ export function Field({
   plain?: boolean;
 }) {
   const { palette: p, focusHandlers, frame, highlighted } = useInputFrame({ invalid: Boolean(error) });
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const errorId = useId();
+  // A new error moves you to the field it is about (and scrolls it into view).
+  const invalid = Boolean(error);
+  useEffect(() => {
+    if (invalid) input.current?.focus();
+  }, [invalid]);
+  // Web only: react-native has no typed props for these.
+  const describe = (Platform.OS === 'web' && invalid ? { 'aria-invalid': true, 'aria-describedby': errorId } : {}) as object;
   return (
     <View style={{ gap: 6, marginBottom: inline ? 0 : space.md }}>
       <View style={inline ? [styles.inlineField, { borderColor: p.border }] : styles.fieldStack}>
@@ -415,6 +424,8 @@ export function Field({
           {label}
         </T>
         <TextInput
+          ref={input}
+          {...describe}
           accessibilityLabel={label}
           value={value}
           onChangeText={onChangeText}
@@ -440,9 +451,9 @@ export function Field({
         />
       </View>
       {error ? (
-        <T kind="small" color={p.roseInk}>
-          {error}
-        </T>
+        <View nativeID={errorId}>
+          <T kind="small" color={p.roseInk}>{error}</T>
+        </View>
       ) : hint ? (
         <T kind="small">{hint}</T>
       ) : null}

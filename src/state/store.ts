@@ -9,7 +9,9 @@ import { emptySnapshot, type ChangeSet, type Snapshot } from '@/domain/types';
 import { WebMockAppBlocker, type AppBlocker } from '@/platform/app-blocker';
 import { diffSnapshots, isEmptyChange } from '@/sync/merge';
 
-export type Result<T = void> = { ok: true; value: T } | { ok: false; message: string };
+export type Result<T = void> = { ok: true; value: T } | { ok: false; message: string; field?: string };
+/** A message to show at one form field. */
+export type FieldError = { field: string; message: string };
 
 interface AppState {
   ready: boolean;
@@ -84,7 +86,7 @@ export const useStore = create<AppState>((set, get) => ({
         changeListener?.();
         return { ok: true as const, value };
       } catch (e) {
-        if (e instanceof DomainError) return { ok: false as const, message: e.message };
+        if (e instanceof DomainError) return { ok: false as const, message: e.message, field: e.field };
         console.error('[LifeQuest] command failed', e);
         return { ok: false as const, message: 'Something went wrong while saving. Please try again.' };
       }

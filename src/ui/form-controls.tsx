@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ComponentRef, type Ref } from 'react';
 import { Platform, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { radius, space, TOUCH, usePalette } from './theme';
@@ -26,16 +26,18 @@ export function useInputFrame({ active = false, invalid = false }: { active?: bo
 
 /** A field that opens a picker or menu. Supply its accessible name and contents. */
 export function InputButton({
-  children, style, active, invalid, ...props
+  children, style, active, invalid, ref, ...props
 }: Pick<ComponentProps<typeof Pressable>, 'children' | 'accessibilityLabel' | 'aria-expanded' | 'onPress'> & {
   style?: StyleProp<ViewStyle>;
   active?: boolean;
   invalid?: boolean;
+  ref?: Ref<ComponentRef<typeof Pressable>>;
 }) {
   const { focusHandlers, frame, highlighted } = useInputFrame({ active, invalid });
 
   return (
     <Pressable
+      ref={ref}
       {...props}
       {...focusHandlers}
       accessibilityRole="button"

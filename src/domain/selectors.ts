@@ -262,7 +262,9 @@ export interface TodayProgress {
   total: number;
   /** Open and not logged yet today: still to do. */
   left: number;
-  /** Of those, the ones due today (see `neededToday`); the rest have days to spare. */
+  /** Logged today, but the target for the period isn't met yet (2 of 5 this week): still in the list. */
+  more: number;
+  /** Of those left, the ones due today (see `neededToday`); the rest have days to spare. */
   due: number;
   /** Something has actually slipped: an overdue quest, a quota quest that is behind, or a date range that ended unfinished. */
   slipped: boolean;
@@ -307,6 +309,7 @@ export function todayProgress(s: Snapshot, today: LocalDate, type: TaskType, boa
     logged: logged.size,
     total: all.size,
     left: new Set(todo.map((i) => i.task.id)).size,
+    more: new Set(open.filter((i) => logged.has(i.task.id)).map((i) => i.task.id)).size,
     due: new Set(todo.filter(neededToday).map((i) => i.task.id)).size,
     slipped,
   };

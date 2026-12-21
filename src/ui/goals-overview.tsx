@@ -13,7 +13,7 @@ import { Button, Card, Chip, CoinAmount, Ionicons, Row, SectionLabel, StatusChip
 import { DateRangeDialog } from './date-range-dialog';
 import { goalColor, TerritoryMap } from './goal-charts';
 import { GoalMark } from './goal-mark';
-import { font, radius, space, usePalette } from './theme';
+import { radius, space, usePalette } from './theme';
 import { healthStyle } from './visuals';
 import { isAwake } from '@/domain/sleep';
 
@@ -112,10 +112,13 @@ export function GoalsOverview() {
         )}
       </Card>
 
-      <SectionLabel>Your active goals</SectionLabel>
+      <View>
+        <SectionLabel>Your active goals</SectionLabel>
+        <T kind="small">How much of each plan you kept in the last 4 weeks.</T>
+      </View>
       <View style={{ gap: space.sm }}>
         {data.parts.map((part) => (
-          <ShareRow key={part.goal.id} part={part} empty={data.total === 0} rangeWord={rangeWord} />
+          <GoalRow key={part.goal.id} part={part} rangeWord={rangeWord} />
         ))}
       </View>
 
@@ -164,19 +167,24 @@ function Preview({ part }: { part: GoalShare }) {
   );
 }
 
-/** One goal: its mark (ringed in its map colour when it has a territory), full name, share and a bar. Opens the goal. */
-function ShareRow({ part, empty, rangeWord }: { part: GoalShare; empty: boolean; rangeWord: string }) {
+/**
+ * One goal: its mark (ringed in its map colour when it has a territory), full name, status and how
+ * much of its plan was kept. The status comes from that same number; the share of all quests done
+ * is only on the map, so 100% never sits beside "Falling behind". Opens the goal.
+ */
+function GoalRow({ part, rangeWord }: { part: GoalShare; rangeWord: string }) {
   const p = usePalette();
   const s = useStore((st) => st.snapshot);
   const today = useToday();
-  const hs = healthStyle(useMemo(() => goalInsights(s, part.goal, today).health, [s, part.goal, today]));
+  const { health, consistency } = useMemo(() => goalInsights(s, part.goal, today), [s, part.goal, today]);
+  const hs = healthStyle(health);
   const mappedColor = part.done > 0 ? goalColor(p, part.slot) : undefined;
-  const share = empty ? '–' : `${part.percent}%`;
+  const kept = consistency === null ? undefined : `${Math.round(consistency * 100)}%`;
   return (
     <Pressable
       onPress={() => openGoal(part.goal.id)}
       accessibilityRole="button"
-      accessibilityLabel={`${part.goal.title}. ${empty ? 'No share yet' : `${part.percent}% of quests done`}, ${plural(part.done, 'quest')} done ${rangeWord}. ${hs.label}. Open goal.`}
+      accessibilityLabel={`${part.goal.title}. ${hs.label}. ${kept ? `Kept ${kept} of the plan in the last 4 weeks. ` : ''}${plural(part.done, 'quest')} done ${rangeWord}. Open goal.`}
       style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
       <Card style={{ gap: space.sm }}>
         <Row gap={space.md}>
@@ -184,14 +192,17 @@ function ShareRow({ part, empty, rangeWord }: { part: GoalShare; empty: boolean;
           <T kind="bodyStrong" style={{ flex: 1 }}>
             {part.goal.title}
           </T>
-          <T kind="h3" style={{ fontFamily: font.bold }}>
-            {share}
-          </T>
+          {kept && (
+            <View style={{ alignItems: 'flex-end' }}>
+              <T kind="figureSmall">{kept}</T>
+              <T kind="meta">plan kept</T>
+            </View>
+          )}
           <Ionicons name="chevron-forward" size={18} color={p.faint} />
         </Row>
-        {mappedColor && (
+        {consistency !== null && (
           <View style={{ height: 6, borderRadius: 3, backgroundColor: p.track, overflow: 'hidden' }}>
-            <View style={{ width: `${part.share * 100}%`, height: 6, borderRadius: 3, backgroundColor: mappedColor }} />
+            <View style={{ width: `${Math.min(1, consistency) * 100}%`, height: 6, borderRadius: 3, backgroundColor: mappedColor ?? p.forest }} />
           </View>
         )}
         <Row style={{ flexWrap: 'wrap' }}>

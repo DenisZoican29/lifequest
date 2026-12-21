@@ -45,6 +45,8 @@ export class DomainError extends Error {
   constructor(
     public readonly code: DomainErrorCode,
     message: string,
+    /** The form field the message is about, so the form can show it there. */
+    public readonly field?: string,
   ) {
     super(message);
     this.name = 'DomainError';
@@ -55,10 +57,10 @@ function changes(partial: Partial<ChangeSet> = {}): ChangeSet {
   return { put: partial.put ?? {}, delete: partial.delete ?? {}, guards: partial.guards ?? [] };
 }
 
-function requireText(value: string, field: string): string {
+function requireText(value: string, label: string): string {
   const v = value.trim();
-  if (!v) throw new DomainError('invalid', `${field} is required.`);
-  if (v.length > 200) throw new DomainError('invalid', `${field} is too long.`);
+  if (!v) throw new DomainError('invalid', `${label} is required.`, 'title');
+  if (v.length > 200) throw new DomainError('invalid', `${label} is too long. Use up to 200 characters.`, 'title');
   return v;
 }
 
@@ -68,9 +70,9 @@ function requireDate(value: string | undefined, field: string): string | undefin
   return value;
 }
 
-function requireNonNegativeInt(value: number, field: string, max = 100_000): number {
+function requireNonNegativeInt(value: number, label: string, max = 100_000, field?: string): number {
   if (!Number.isInteger(value) || value < 0 || value > max) {
-    throw new DomainError('invalid', `${field} must be a whole number between 0 and ${max}.`);
+    throw new DomainError('invalid', `${label} must be a whole number between 0 and ${max}.`, field);
   }
   return value;
 }
@@ -126,16 +128,17 @@ function checkDeadline(value: string, today: string, previous?: string): string 
   const d = requireDate(value, 'Deadline');
   if (!d) return undefined;
   // Keeping an existing (possibly passed) deadline is fine; a new one must not be in the past.
-  if (d < today && d !== previous) throw new DomainError('invalid', 'The deadline must be today or later.');
+  if (d < today && d !== previous) throw new DomainError('invalid', 'The deadline must be today or later.', 'deadline');
   return d;
 }
 
 export function createGoal(_s: Snapshot, clock: Clock, input: GoalInput): ChangeSet {
   const now = clock.now().toISOString();
+  const title = requireText(input.title, 'Goal name');
   const deadline = checkDeadline(input.deadline, clock.today());
   const goal: Goal = {
     id: newId(),
-    title: requireText(input.title, 'Title'),
+    title,
     description: input.description.trim(),
     ...(deadline ? { deadline } : {}),
     ...(cleanIcon(input.icon) ? { icon: cleanIcon(input.icon) } : {}),
@@ -151,6 +154,7 @@ export function updateGoal(s: Snapshot, clock: Clock, id: string, input: GoalInp
   const { icon: _old, color: _oldColor, deadline: oldDeadline, ...goal } = find(s.goals, id, 'Goal');
   const icon = cleanIcon(input.icon);
   const color = cleanGoalColor(input.color);
+  const title = requireText(input.title, 'Goal name');
   const deadline = checkDeadline(input.deadline, clock.today(), oldDeadline);
   return changes({
     put: {
@@ -160,7 +164,7 @@ export function updateGoal(s: Snapshot, clock: Clock, id: string, input: GoalInp
           ...(icon ? { icon } : {}),
           ...(color !== undefined ? { color } : {}),
           ...(deadline ? { deadline } : {}),
-          title: requireText(input.title, 'Title'),
+          title,
           description: input.description.trim(),
           updatedAt: clock.now().toISOString(),
         },
@@ -243,8 +247,9 @@ function validateWindow(w: TargetWindow | undefined): TargetWindow | undefined {
   if (!w) return undefined;
   const start = requireDate(w.start, 'Start date');
   const end = requireDate(w.end, 'End date');
-  if (!start || !end) throw new DomainError('invalid', 'Pick a start and an end date.');
-  if (end < start) throw new DomainError('invalid', 'The end date must be on or after the start date.');
+  if (!start) throw new DomainError('invalid', 'Pick a start date.');
+  if (!end) throw new DomainError('invalid', 'Pick an end date.', 'end');
+  if (end < start) throw new DomainError('invalid', 'The end date must be on or after the start date.', 'end');
   if (!Number.isInteger(w.times) || w.times < 1 || w.times > 100) {
     throw new DomainError('invalid', 'Times must be a whole number between 1 and 100.');
   }
@@ -252,6 +257,7 @@ function validateWindow(w: TargetWindow | undefined): TargetWindow | undefined {
 }
 
 function validateTask(s: Snapshot, input: TaskInput) {
+  const title = requireText(input.title, 'Title');
   const window = validateWindow(input.window);
   const dueAt = window ? window.start : requireDate(input.dueAt, 'Due date');
   if (!dueAt) throw new DomainError('invalid', 'Due date is required.');
@@ -269,7 +275,7 @@ function validateTask(s: Snapshot, input: TaskInput) {
     : rule;
   const warns = canWarn({ recurrence, window, noDueDate });
   return {
-    title: requireText(input.title, 'Title'),
+    title,
     description: input.description.trim(),
     taskType: input.taskType,
     goalId: input.taskType === 'main' ? input.goalId || undefined : undefined,
@@ -290,7 +296,7 @@ function validateTask(s: Snapshot, input: TaskInput) {
 export function createTask(s: Snapshot, clock: Clock, input: TaskInput): ChangeSet {
   const now = clock.now().toISOString();
   const valid = validateTask(s, input);
-  if (valid.window && valid.window.end < clock.today()) throw new DomainError('invalid', 'The end date must be today or later.');
+  if (valid.window && valid.window.end < clock.today()) throw new DomainError('invalid', 'The end date must be today or later.', 'end');
   const task: TaskDefinition = {
     id: newId(),
     ...valid,
@@ -763,17 +769,16 @@ export function setTheme(s: Snapshot, clock: Clock, theme: ThemePreference): Cha
 }
 
 export function setBaseAllowance(s: Snapshot, clock: Clock, minutes: number): ChangeSet {
-  return putSettings(s, clock, { baseDailyMinutes: requireNonNegativeInt(minutes, 'Daily allowance', 24 * 60) });
+  return putSettings(s, clock, { baseDailyMinutes: requireNonNegativeInt(minutes, 'Daily allowance', 24 * 60, 'minutes') });
 }
 
 export function setOffers(s: Snapshot, clock: Clock, offers: TimeOffer[]): ChangeSet {
   if (offers.length === 0) throw new DomainError('invalid', 'Keep at least one time pack.');
-  const valid = offers.map((o) => ({
-    id: o.id,
-    minutes: requireNonNegativeInt(o.minutes, 'Minutes', 24 * 60),
-    coins: requireNonNegativeInt(o.coins, 'Price', 100_000),
-  }));
-  if (valid.some((o) => o.minutes === 0)) throw new DomainError('invalid', 'A time pack must grant at least 1 minute.');
+  const valid = offers.map((o) => {
+    const minutes = requireNonNegativeInt(o.minutes, 'Minutes', 24 * 60, `${o.id}.minutes`);
+    if (minutes === 0) throw new DomainError('invalid', 'A time pack must grant at least 1 minute.', `${o.id}.minutes`);
+    return { id: o.id, minutes, coins: requireNonNegativeInt(o.coins, 'Coins', 100_000, `${o.id}.coins`) };
+  });
   return putSettings(s, clock, { offers: valid });
 }
 

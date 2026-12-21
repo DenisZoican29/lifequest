@@ -80,7 +80,7 @@ describe('Today ring and companion (A7)', () => {
   it('3 quests at 3 times a week, nothing done on Monday: 3 to go, none due yet, Sprig is happy, not concerned', () => {
     const w = world();
     for (const t of ['Gym', 'Read', 'Practise piano']) quest(w, t, 'main', { recurrence: WEEKLY_3 });
-    expect(ring(w)).toEqual({ logged: 0, total: 3, left: 3, due: 0, slipped: false });
+    expect(ring(w)).toEqual({ logged: 0, total: 3, left: 3, more: 0, due: 0, slipped: false });
     expect(mood(w)).toBe('happy');
   });
 
@@ -94,6 +94,18 @@ describe('Today ring and companion (A7)', () => {
     log(w, read);
     expect(ring(w)).toMatchObject({ logged: 2, total: 2, left: 0 });
     expect(mood(w)).toBe('cheer');
+  });
+
+  it('a quest logged today that is short of its target is not reported as finished', () => {
+    const w = world();
+    const gym = quest(w, 'Gym', 'main', { recurrence: WEEKLY_3 });
+    const walk = quest(w, 'Walk', 'main', { recurrence: DAILY });
+    log(w, walk);
+    log(w, gym);
+    expect(ring(w)).toMatchObject({ left: 0, more: 1 }); // 1 of 3 this week
+    log(w, gym);
+    log(w, gym);
+    expect(ring(w)).toMatchObject({ left: 0, more: 0 }); // target met
   });
 
   it('a weekly quest is due on the day skipping it would put it behind', () => {

@@ -35,6 +35,8 @@ The goal page explains one goal in depth. Nothing showed how your effort splits 
 
 1. **Last 4 weeks · All time** segmented control.
 2. **Hero card**: *Where your effort went*, *N quests done*, *Since 26 Oct, across 3 goals. Tap a territory to open its goal.*, then the **territory map** with its legend (§4.3) and the coins earned from these quests.
+*Changed 21 Dec 2026: the rows show **plan kept** (last 4 weeks), the number their status chip is based on. The share is only on the map and in its preview, because "100%" beside "Falling behind" read as a contradiction.*
+
 3. **One row per goal**, largest share first (the rows are the map's legend): colour swatch, title, share %, a thin bar of its share in the goal's colour, *12 quests done · 120 coins*, and the goal's status chip. Each row opens the goal.
 4. **Unlinked note** (when relevant).
 5. **Empty state** with no goals: *No goals yet* and **Create a goal**.

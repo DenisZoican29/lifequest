@@ -34,6 +34,7 @@ export default function Onboarding() {
   const [repeat, setRepeat] = useState<RepeatValue>(() => ({ ...repeatFromRule(undefined), mode: 'repeating' }));
   const [coins, setCoins] = useState(10);
   const [saving, setSaving] = useState(false);
+  const [questError, setQuestError] = useState<string>();
   const [restore, setRestore] = useState(false);
 
   const minutesNum = Number(minutes);
@@ -58,7 +59,10 @@ export default function Onboarding() {
       );
       if (!res.ok) {
         setSaving(false);
-        return toast(res.message, 'error');
+        if (res.field !== 'title') return toast(res.message, 'error');
+        // Back to the step with the field that needs fixing.
+        setQuestError(res.message);
+        return setStep(1);
       }
     }
     // Deferring keeps no apps and the default 30 free minutes; Time Bank offers setup later.
@@ -100,7 +104,7 @@ export default function Onboarding() {
 
           {step === 1 && (
             <>
-              <Field label="Your first quest" value={quest} onChangeText={setQuest} placeholder="e.g. Read for 20 minutes" />
+              <Field label="Your first quest" value={quest} onChangeText={(v) => { setQuest(v); setQuestError(undefined); }} error={questError} placeholder="e.g. Read for 20 minutes" />
               <RepeatPicker value={repeat} onChange={setRepeat} />
               <T kind="small" color={p.ink}>
                 Reward

@@ -168,16 +168,20 @@ function TrailPhoto({ width, height }: { width: number; height: number }) {
  */
 function TrailProgress({ progress, side }: { progress: TodayProgress; side: boolean }) {
   const p = usePalette();
-  const { logged, total, left, slipped } = progress;
+  const { logged, total, left, more, slipped } = progress;
   const noun = side ? 'side quest' : 'quest';
   const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   const done = left === 0;
+  // Everything was logged once today, but a target (2 of 5 this week) is still open in the list.
+  const partly = done && more > 0;
   const tone = done
     ? { arc: p.forestBright, track: p.track, ink: p.forest }
     : logged > 0 ? { arc: p.gold, track: p.track, ink: p.goldInk }
       : slipped ? { arc: p.roseInk, track: p.rose, ink: p.roseInk }
         : { arc: p.forest, track: p.track, ink: p.ink };
-  const nudge = done
+  const nudge = partly
+    ? `${more} ${more === 1 ? 'has' : 'have'} more to go`
+    : done
     ? 'Well done!'
     : slipped && logged === 0 ? 'Some are late. Start with those.'
       : logged > 0 ? 'Nice start. Keep going!'
@@ -186,7 +190,7 @@ function TrailProgress({ progress, side }: { progress: TodayProgress; side: bool
   return (
     <>
       <View accessible accessibilityRole="progressbar"
-        accessibilityLabel={`${logged} of ${plural(total)} done today${done ? '' : `, ${left} to go`}`}
+        accessibilityLabel={`${logged} of ${plural(total)} ${partly ? 'logged' : 'done'} today${partly ? `, ${nudge}` : done ? '' : `, ${left} to go`}`}
         aria-valuemin={0} aria-valuemax={total} aria-valuenow={logged}
         style={[styles.ring, { backgroundColor: p.surface }]}>
         <ProgressRing ratio={logged / total} size={46} stroke={5} color={tone.arc} track={tone.track}>
@@ -196,8 +200,8 @@ function TrailProgress({ progress, side }: { progress: TodayProgress; side: bool
         </ProgressRing>
       </View>
       <View style={styles.grow}>
-        <T kind="bodyStrong">{done ? `All ${noun}s done today` : `${plural(left)} to go today`}</T>
-        <T kind="meta">{logged} of {total} done · {nudge}</T>
+        <T kind="bodyStrong">{partly ? 'All logged today' : done ? `All ${noun}s done today` : `${plural(left)} to go today`}</T>
+        <T kind="meta">{logged} of {total} {partly ? 'logged' : 'done'} · {nudge}</T>
       </View>
     </>
   );
