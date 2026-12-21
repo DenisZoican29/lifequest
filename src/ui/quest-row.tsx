@@ -10,6 +10,7 @@ import { useStore } from '@/state/store';
 
 import { Coin } from './art';
 import { Card, Ionicons, Row, T } from './components';
+import { DONE_WIDTH, DoneButton, DoneMark } from './done-button';
 import { QuestMark } from './goal-mark';
 import { NotDoneSheet } from './not-done-sheet';
 import { completeQuest } from './quest-completion';
@@ -44,14 +45,18 @@ export function QuestRows({ items, today, divideFirst = false, showDue = true, s
   const p = usePalette();
   return items.map((item, index) => (
     <View
-      key={item.occurrence.id}
+      // Logging one more swaps the open occurrence; keeping the row keeps keyboard focus on its button.
+      key={item.occurrence.status === 'open' ? item.task.id : item.occurrence.id}
       style={(divideFirst || index > 0) && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.border }}>
       <QuestRow item={item} today={today} showDue={showDue} showType={showType} grouped />
     </View>
   ));
 }
 
-/** A compact row with a quest mark, context, and its schedule or progress. Tap to open. */
+/**
+ * A compact row with a quest mark, context, and its schedule or progress. Tap to open; the round
+ * button at the end (or a swipe) finishes a quest that can be done now.
+ */
 export function QuestRow({ item, today, showDue = true, showType = false, grouped = false }: {
   item: QuestItem;
   today: string;
@@ -71,7 +76,7 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
   const missed = open && !!quota?.missed;
   const future = item.dueInDays > 0;
   const side = task.taskType === 'side';
-  const canSwipe = open && !future && !missed && (!quota || quota.done < quota.times);
+  const canLog = open && !future && !missed && (!quota || quota.done < quota.times);
   const due = occurrence.scheduledFor;
   const progress = side && future ? undefined : quota;
   const count = progress ? `${progress.done} of ${progress.times}` : undefined;
@@ -106,61 +111,69 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
     else router.push({ pathname: '/task-form', params: { id: task.id } });
   };
 
+  const log = () => void completeQuest(occurrence.id);
+  // In a list, open quests that can't be done now keep the button's space, so the statuses line up.
+  const trailing = canLog || (done && task.active) || (grouped && open);
+
   return (
     <SwipeToLog
-      enabled={canSwipe}
-      onLog={() => void completeQuest(occurrence.id)}
+      enabled={canLog}
+      onLog={log}
       label={quota ? `Log one ${task.title}` : `Complete ${task.title}`}
       borderRadius={grouped ? 0 : radius.lg}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={openQuest}
-        style={({ pressed }) => [
-          styles.row,
-          insetFocus(p),
-          { backgroundColor: p.surface, borderColor: p.border },
-          !grouped && styles.standalone,
-          pressed && styles.pressed,
-        ]}>
-        <View style={{ opacity: open ? 1 : 0.6 }}>
-          <QuestMark task={task} />
-        </View>
-        <View style={styles.details}>
-          <T kind="bodyStrong" color={open ? p.ink : p.muted} numberOfLines={3}>
-            {task.title}
-          </T>
+      <View style={[styles.outer, { backgroundColor: p.surface, borderColor: p.border }, !grouped && styles.standalone]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          onPress={openQuest}
+          style={({ pressed }) => [
+            styles.row,
+            insetFocus(p),
+            trailing && styles.beforeButton,
+            pressed && styles.pressed,
+          ]}>
+          <View style={{ opacity: open ? 1 : 0.6 }}>
+            <QuestMark task={task} />
+          </View>
+          <View style={styles.details}>
+            <T kind="bodyStrong" color={open ? p.ink : p.muted} numberOfLines={3}>
+              {task.title}
+            </T>
+            {open ? (
+              <>
+                {(contextLabel || task.rewardCoins > 0) && (
+                  <Row gap={6}>
+                    {!!contextLabel && <T kind="meta" numberOfLines={1} style={styles.questContext}>{contextLabel}</T>}
+                    {task.rewardCoins > 0 && (
+                      <Row gap={4}>
+                        <Coin size={15} />
+                        <T kind="small" color={p.goldInk}>{task.rewardCoins}</T>
+                      </Row>
+                    )}
+                  </Row>
+                )}
+              </>
+            ) : <T kind="meta">{contextLabel ? `${contextLabel} · ${closedLabel}` : closedLabel}</T>}
+          </View>
           {open ? (
-            <>
-              {(contextLabel || task.rewardCoins > 0) && (
-                <Row gap={6} style={{ flexWrap: 'wrap' }}>
-                  {!!contextLabel && <T kind="meta" style={styles.questContext}>{contextLabel}</T>}
-                  {task.rewardCoins > 0 && (
-                    <Row gap={4}>
-                      <Coin size={15} />
-                      <T kind="small" color={p.goldInk}>{task.rewardCoins}</T>
-                    </Row>
-                  )}
-                </Row>
-              )}
-            </>
-          ) : <T kind="meta">{contextLabel ? `${contextLabel} · ${closedLabel}` : closedLabel}</T>}
-        </View>
-        {open ? (
-          count ? (
-            <View style={styles.quota}>
-              <T kind="bodyStrong" style={styles.quotaCount}>{count}</T>
-              <T kind="meta" color={missed ? p.roseInk : p.muted} style={styles.quotaPeriod}>{period}</T>
-            </View>
-          ) : (
-            <View style={[styles.repeat, { backgroundColor: late ? p.rose : soon ? p.cream : p.track }, soon && styles.soon]}>
-              {soon && <Ionicons name="warning" size={13} color={p.goldInk} aria-hidden />}
-              <T kind="meta" color={late ? p.roseInk : soon ? p.goldInk : p.ink} style={[styles.repeatText, late && styles.late]}>{slot}</T>
-            </View>
-          )
-        ) : asleepSince ? <Ionicons name="moon-outline" size={18} color={p.muted} aria-hidden />
-          : done && <Ionicons name="checkmark" size={18} color={p.forest} aria-hidden />}
-      </Pressable>
+            count ? (
+              <View style={styles.quota}>
+                <T kind="bodyStrong" style={styles.quotaCount}>{count}</T>
+                <T kind="meta" color={missed ? p.roseInk : p.muted} style={styles.quotaPeriod}>{period}</T>
+              </View>
+            ) : (
+              <View style={[styles.repeat, { backgroundColor: late ? p.rose : soon ? p.cream : p.track }, soon && styles.soon]}>
+                {soon && <Ionicons name="warning" size={13} color={p.goldInk} aria-hidden />}
+                <T kind="meta" color={late ? p.roseInk : soon ? p.goldInk : p.ink} style={[styles.repeatText, late && styles.late]}>{slot}</T>
+              </View>
+            )
+          ) : asleepSince ? <Ionicons name="moon-outline" size={18} color={p.muted} aria-hidden />
+            : done && !trailing && <Ionicons name="checkmark" size={18} color={p.forest} aria-hidden />}
+        </Pressable>
+        {canLog ? <DoneButton label={quota ? `Log one: ${task.title}` : `Mark done: ${task.title}`} more={!!quota} onPress={log} />
+          : done && trailing ? <DoneMark />
+          : trailing && <View style={styles.buttonSpace} />}
+      </View>
       {sheet && <NotDoneSheet task={task} onClose={() => setSheet(false)} />}
     </SwipeToLog>
   );
@@ -168,8 +181,11 @@ export function QuestRow({ item, today, showDue = true, showType = false, groupe
 
 const styles = StyleSheet.create({
   list: { padding: 0, gap: 0, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md, minHeight: 56 },
-  standalone: { borderWidth: 1, borderRadius: radius.lg },
+  outer: { flexDirection: 'row', alignItems: 'center' },
+  buttonSpace: { width: DONE_WIDTH },
+  beforeButton: { paddingRight: space.xs },
+  row: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md, minHeight: 56 },
+  standalone: { borderWidth: 1, borderRadius: radius.lg, overflow: 'hidden' },
   pressed: { opacity: 0.75 },
   details: { flex: 1, paddingVertical: space.md, gap: 2 },
   repeat: { maxWidth: '38%', borderRadius: radius.md, paddingHorizontal: space.sm, paddingVertical: space.xs },
